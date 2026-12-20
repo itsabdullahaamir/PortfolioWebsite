@@ -8,6 +8,7 @@ import { ToastProvider } from './components/ToastProvider.jsx';
 import AmbientLayer from './components/AmbientLayer.jsx';
 import BackgroundMusic from './components/BackgroundMusic.jsx';
 import EscapeBack from './components/EscapeBack.jsx';
+import SettingsOverlay from './components/SettingsOverlay.jsx';
 import PageTransition, { noteRouteChange } from './components/PageTransition.jsx';
 import TitleScreen from './screens/TitleScreen.jsx';
 import ChapterSelect from './screens/ChapterSelect.jsx';
@@ -78,16 +79,20 @@ function AnimatedOutlet() {
  * overlay and syncs the `motion-off` class onto <html> (see its own
  * doc comment for why). It renders nothing itself besides that overlay.
  *
- * `BackgroundMusic` (the main-menu "radio") is likewise mounted once here
- * rather than by `MainMenu.jsx` — it used to live there and unmount (stop)
- * on every navigation away from the menu, including into `/plain`. Direct
- * user follow-up request: the radio should keep playing across menu-ish
- * navigation and only stop specifically on entering `/chapters` or
- * `/chapters/:id`. Mounting it here means it survives every route change;
- * it gates its own play/pause on `useLocation()` internally (see that
- * file) and on `MusicProvider`'s `started` flag, which `TitleScreen.jsx`
- * flips true the moment its beat sequence reaches MENU — so it still
- * never starts during beats 0-2, only once the menu itself is showing.
+ * `BackgroundMusic` (the site-wide "radio" plus top-right Settings gear
+ * button in one fixed flex row) is likewise mounted once here rather than
+ * by `MainMenu.jsx` — mounting it here means playback survives every route
+ * change and the gear button appears on every route, even before music
+ * starts. It gates playback on `useSettings().music` and `MusicProvider`'s
+ * `started` flag, which `TitleScreen.jsx` flips true the moment its beat
+ * sequence reaches MENU — so music still never starts during beats 0-2,
+ * only once the menu itself is showing.
+ *
+ * `SettingsOverlay` is mounted once here BEFORE `<Routes>` so its
+ * capture-phase `Escape` listener registers ahead of any route-level
+ * capture listener (such as `/play/:id`'s journal dialog). When open it
+ * closes itself and stops propagation; when closed it is a no-op so route
+ * dialogs and `EscapeBack` keep their normal ownership.
  *
  * The four screens are nested under a layout route (`<AnimatedOutlet />`)
  * rather than each having its own top-level `element` — see that
@@ -104,6 +109,7 @@ export default function App() {
               <AmbientLayer />
               <BackgroundMusic />
               <EscapeBack />
+              <SettingsOverlay />
               <Routes>
                 <Route element={<AnimatedOutlet />}>
                   <Route path="/" element={<TitleScreen />} />

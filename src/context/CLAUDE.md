@@ -36,3 +36,7 @@ below and `../CLAUDE.md`'s App.jsx note for why it exists.
   providers. (`MusicContext.jsx`, above, is the precedent for when this
   was worth doing: a genuinely separate concern from progress/settings,
   not a settings toggle, which stays in `SettingsContext.jsx`.)
+
+## Step 4 (20 Dec)
+
+`SettingsContext.jsx` gained `masterVolume` (default 1), `musicVolume` (0.7), `effectsVolume` (1) and `shuffle` (true), persisted like every other setting, plus the overlay's open state. `MusicContext.jsx` gained `playIndex(i)` (plays a chosen track, keeping history), sequential `next()` when shuffle is off, and persists the current track to `tt_music_track` so the radio resumes on the same track after a reload. The shuffle-bag algorithm itself is unchanged.

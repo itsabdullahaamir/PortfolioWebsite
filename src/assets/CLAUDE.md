@@ -43,3 +43,7 @@ needed.
   (like the single title-art image).
 - Do not add a video file here — spec §2 rule 4 explicitly bans video
   backgrounds.
+
+## Step 4 (20 Dec): 12 more tracks, 26 total
+
+Twelve lofi tracks from Pixabay (free Pixabay Content License, no attribution required; credited anyway in `TRACK_META` and the Settings Music tab): alex-morgan x3, ZephiraMusic x2, Sub_Clair x4, MondaMusic, danyvin, BLESKSOUND. Claude downloaded them from Pixabay's CDN under the user's standing go-ahead (TODO 0.3), skipping the short 35-61s cut-downs and most of the duplicate "Lofi Music" titles, and re-encoded them from 256 kbps to 128 kbps (ffmpeg, metadata stripped), which halved them to about 30 MB. These are static assets emitted by Vite, not part of the JS bundle. Mixkit's lo-fi tag holds only the two tracks already here, so it had nothing new.

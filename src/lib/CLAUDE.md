@@ -86,3 +86,7 @@ the 3.2 makeup gain scheduled, all four cues (`navigate`/`select`/`toast`/
 ## Step 1 (20 Dec): game sound set
 
 `sound.js` gained eight synthesized game cues (still no files): `land`, `perfect(streak)` (a semitone higher per consecutive perfect, capped at an octave), `miss`, `pickup`, `tick`, `fail`, `win`, and `unlock` (a new `noiseBurst()` clunk under a staggered three-voice chord). `useSound()` now forwards extra arguments, `play(name, ...args)`, and `../game/GameCanvas.jsx` forwards them from `ctx.sound` too. Still gated by the Settings sound toggle in exactly one place.
+
+## Step 4 (20 Dec)
+
+`sound.js` gained `setEffectsVolume(v)`, a gain stage at the input of the master chain, driven by `masterVolume * effectsVolume`. `musicPlaylist.js`'s `TRACK_META` gained credits for 12 Pixabay tracks.

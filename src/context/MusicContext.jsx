@@ -1,11 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { playlist } from '../lib/musicPlaylist.js';
+import { useSettings } from './SettingsContext.jsx';
 
 /**
- * Tracks whether the main-menu "radio" (`../components/BackgroundMusic.jsx`)
- * has ever been started this session, AND (new this batch) which track is
- * current — moved here from `BackgroundMusic.jsx`'s own local state so the
- * OPTIONS panel in `MainMenu.jsx` can drive Previous/Next Track controls
+ * Tracks whether the site-wide "radio" (`../components/BackgroundMusic.jsx`)
+ * has ever been started this session, AND which track is current — shared
+ * with the Music tab in `../components/SettingsOverlay.jsx` so it can list
+ * every track, jump directly to one (`playIndex`), and drive Previous/Next
  * without owning the `<audio>` element itself. `BackgroundMusic.jsx` still
  * owns playback (the element, play/pause, fade-in); this context only owns
  * *which* track index is selected.
@@ -15,11 +16,13 @@ import { playlist } from '../lib/musicPlaylist.js';
  * mount under the old design — so playback still never starts during beats
  * 0-2 (StartPrompt/PresentsCard/TitleReveal), only once the menu itself is
  * showing. `start()` is a one-way flip for the rest of the browser session
- * (no `stop()`): once the radio has been switched on, it should keep
- * playing across every further menu-ish navigation (back to `/`, `/plain`)
- * per direct user request — only `/chapters*` pauses it, and that's a
- * route check inside `BackgroundMusic.jsx` itself, not a reason to ever
- * flip `started` back to false.
+ * (no `stop()`): once the radio has been switched on, it keeps playing
+ * across every route change unless paused via the Settings `music` toggle.
+ *
+ * The current track index is persisted under `tt_music_track` in
+ * localStorage so a reload resumes on the last track when that index is
+ * still valid in `playlist`. When no valid saved index exists, the opening
+ * track is drawn from the initial shuffle bag as before.
  *
  * Track selection is a small history stack rather than a bare index, so
  * `previous()` can genuinely go back to what was just playing instead of
@@ -29,10 +32,16 @@ import { playlist } from '../lib/musicPlaylist.js';
  * `pointer` is where in that list playback currently is.
  * - `next()`: if the pointer is already behind the end of `history` (the
  *   visitor pressed Previous earlier and hasn't caught back up), it just
- *   moves forward through existing history — a "redo." Otherwise it draws
- *   the next track from a shuffled bag (see below) and appends it.
+ *   moves forward through existing history — a "redo." Otherwise, when
+ *   `settings.shuffle` is on it draws the next track from the shuffled bag
+ *   (see below) and appends it; when off it advances sequentially to
+ *   `(current + 1) % playlist.length` and appends that to history so
+ *   `previous()` still works.
  * - `previous()`: moves the pointer back one slot, if there's anywhere to
  *   go — a no-op at the start of history.
+ * - `playIndex(i)`: jumps straight to track `i`, pushing it at
+ *   `pointer + 1` (truncating any forward history), setting `pointer` to
+ *   it, and removing `i` from `bag` if present so it won't soon repeat.
  * Matches the shuffle-with-history behavior of typical music players
  * rather than a plain forward/back through playlist order, consistent
  * with `BackgroundMusic.jsx`'s existing "shuffled, not sequential" design
@@ -112,9 +121,29 @@ function refillBag(recent) {
   return bag;
 }
 
+const TRACK_STORAGE_KEY = 'tt_music_track';
+
+function loadSavedTrackIndex() {
+  if (playlist.length === 0) return null;
+  try {
+    const raw = localStorage.getItem(TRACK_STORAGE_KEY);
+    if (raw === null) return null;
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed < playlist.length) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const MusicContext = createContext(null);
 
 export function MusicProvider({ children }) {
+  const { shuffle } = useSettings();
   const [started, setStarted] = useState(false);
   const start = useCallback(() => setStarted(true), []);
 
@@ -124,6 +153,12 @@ export function MusicProvider({ children }) {
   // for the bag to drift out of step with the history it feeds.
   const [playback, setPlayback] = useState(() => {
     const bag = shuffledIndices();
+    const saved = loadSavedTrackIndex();
+    if (saved !== null) {
+      // Remove the saved opening track from the bag so it counts against
+      // the "once each before any repeat" guarantee like a drawn track.
+      return { history: [saved], pointer: 0, bag: bag.filter((idx) => idx !== saved) };
+    }
     // The opening track is the first draw from the bag, not a separate
     // roll, so it counts against the "once each before any repeat"
     // guarantee like every other track does.
@@ -132,18 +167,33 @@ export function MusicProvider({ children }) {
 
   const trackIndex = playback.history[playback.pointer];
 
+  useEffect(() => {
+    if (playlist.length === 0 || !Number.isInteger(trackIndex)) return;
+    try {
+      localStorage.setItem(TRACK_STORAGE_KEY, String(trackIndex));
+    } catch {
+      // Ignore storage quota or private-mode access errors.
+    }
+  }, [trackIndex]);
+
   const next = useCallback(() => {
     setPlayback(({ history, pointer, bag }) => {
       // Behind the end of history: the visitor pressed Previous earlier,
       // so walk forward through what already played instead of drawing.
-      if (pointer < history.length - 1) return { history, pointer: pointer + 1 };
+      if (pointer < history.length - 1) return { history, pointer: pointer + 1, bag };
       if (playlist.length <= 1) return { history, pointer, bag };
+
+      if (!shuffle) {
+        const current = history[pointer];
+        const nextIdx = (current + 1) % playlist.length;
+        return { history: [...history, nextIdx], pointer: pointer + 1, bag };
+      }
 
       const remaining = bag.length ? bag : refillBag(history.slice(-GAP));
       const [drawn, ...rest] = remaining;
       return { history: [...history, drawn], pointer: pointer + 1, bag: rest };
     });
-  }, []);
+  }, [shuffle]);
 
   const previous = useCallback(() => {
     setPlayback(({ history, pointer, bag }) => ({
@@ -153,6 +203,20 @@ export function MusicProvider({ children }) {
     }));
   }, []);
 
+  const playIndex = useCallback((index) => {
+    if (!Number.isInteger(index) || index < 0 || index >= playlist.length) return;
+    setPlayback(({ history, pointer, bag }) => {
+      if (history[pointer] === index) return { history, pointer, bag };
+      const truncated = history.slice(0, pointer + 1);
+      const nextBag = bag.filter((idx) => idx !== index);
+      return {
+        history: [...truncated, index],
+        pointer: pointer + 1,
+        bag: nextBag,
+      };
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       started,
@@ -160,10 +224,11 @@ export function MusicProvider({ children }) {
       trackIndex,
       next,
       previous,
+      playIndex,
       hasPrevious: playback.pointer > 0,
       hasMultipleTracks: playlist.length > 1,
     }),
-    [started, start, trackIndex, next, previous, playback.pointer],
+    [started, start, trackIndex, next, previous, playIndex, playback.pointer],
   );
   return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;
 }

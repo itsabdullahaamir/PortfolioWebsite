@@ -37,6 +37,19 @@
 const TRACK_META = {
   '01-sweet-september.mp3': { artist: 'Arulo', source: 'Mixkit' },
   '02-sleepy-cat.mp3': { artist: 'Alejandro Magaña (A. M.)', source: 'Mixkit' },
+  // Pixabay Content License (free use, no attribution required; credited anyway).
+  'alex-morgan - Lofi Chill Vlog Beats.mp3': { artist: 'Alex Morgan', source: 'Pixabay' },
+  'ZephiraMusic - Abstract Lofi.mp3': { artist: 'ZephiraMusic', source: 'Pixabay' },
+  'alex-morgan - Lofi Coffee Shop.mp3': { artist: 'Alex Morgan', source: 'Pixabay' },
+  'MondaMusic - Lofi Music.mp3': { artist: 'MondaMusic', source: 'Pixabay' },
+  'Sub_Clair - Lofi.mp3': { artist: 'Sub Clair', source: 'Pixabay' },
+  'ZephiraMusic - Lofi Focus.mp3': { artist: 'ZephiraMusic', source: 'Pixabay' },
+  'Sub_Clair - Lofi Vlog.mp3': { artist: 'Sub Clair', source: 'Pixabay' },
+  'alex-morgan - Lofi Restaurant.mp3': { artist: 'Alex Morgan', source: 'Pixabay' },
+  'Sub_Clair - Lofi Beats Instrumental.mp3': { artist: 'Sub Clair', source: 'Pixabay' },
+  'Sub_Clair - Lofi Beats Feeling.mp3': { artist: 'Sub Clair', source: 'Pixabay' },
+  'danyvin - Lofi Chill.mp3': { artist: 'danyvin', source: 'Pixabay' },
+  'BLESKSOUND - Lofi Background.mp3': { artist: 'BLESKSOUND', source: 'Pixabay' },
 };
 
 const trackModules = import.meta.glob('../assets/audio/*.{mp3,MP3,ogg,OGG}', {

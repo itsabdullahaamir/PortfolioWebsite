@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useProgress } from '../context/ProgressContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
-import { useMusic } from '../context/MusicContext.jsx';
 import TitleBackdrop from './TitleBackdrop.jsx';
 import { profile } from '../data/profile.js';
-import { sounds, useSound } from '../lib/sound.js';
+import { useSound } from '../lib/sound.js';
 
 /**
  * Beat 3 of the opening sequence — spec section 4.1.
@@ -34,9 +33,10 @@ import { sounds, useSound } from '../lib/sound.js';
  * item, above NEW GAME** — direct user instruction so a recruiter sees
  * the escape hatch as the top option rather than the third one, and so
  * either audience (play, or just read) gets what suits them first.
- * OPTIONS expands inline motion/sound/typewriter toggles read/written via
- * useSettings() rather than a separate SettingsTray screen — that
- * component is out of this batch's scope (see src/components/CLAUDE.md).
+ * OPTIONS opens the site-wide Settings overlay (`SettingsOverlay.jsx`)
+ * via `useSettings().openSettings()`, replacing the old inline toggles
+ * and track controls (which now live inside the overlay's Audio, Music,
+ * and Display tabs).
  */
 
 // import titleArt from '../assets/title-art/scene.webp'; // same backdrop as TitleReveal
@@ -46,9 +46,7 @@ const VERSION = 'v1.0';
 export default function MainMenu({ reducedMotion }) {
   const navigate = useNavigate();
   const { hasSave, lastEpisodeId } = useProgress();
-  const settings = useSettings();
-  const { previous: previousTrack, next: nextTrack, hasPrevious, hasMultipleTracks } = useMusic();
-  const [optionsOpen, setOptionsOpen] = useState(false);
+  const { openSettings, settingsOpen } = useSettings();
   const [selected, setSelected] = useState(0);
   const [visible, setVisible] = useState(!!reducedMotion);
   const itemRefs = useRef([]);
@@ -100,45 +98,8 @@ export default function MainMenu({ reducedMotion }) {
     // game surface entirely; it is still above OPTIONS, which is
     // settings rather than a destination.
     { key: 'design', label: 'DESIGN WORK', action: () => navigate('/design') },
-    { key: 'options', label: 'OPTIONS', action: () => setOptionsOpen((open) => !open) },
+    { key: 'options', label: 'OPTIONS', action: (el) => openSettings(el) },
   ].filter(Boolean);
-
-  // The OPTIONS toggles, as roving-focus nav items in their own right —
-  // each `action` is exactly what its button's onClick already ran before
-  // this change (e.g. Sound plays `sounds.select()` unconditionally, the
-  // others don't), so wiring these into keyboard Enter activation below
-  // doesn't change what clicking each control does, only what Up/Down can
-  // now reach. Defined every render (cheap, mirrors `items` above) so it
-  // always reflects live settings/track state.
-  const optionControls = [
-    { key: 'motion', label: `Motion: ${settings.motion ? 'On' : 'Off'}`, action: () => settings.toggle('motion') },
-    {
-      key: 'sound',
-      label: `Sound: ${settings.sound ? 'On' : 'Off'}`,
-      action: () => {
-        sounds.select();
-        settings.toggle('sound');
-      },
-    },
-    { key: 'music', label: `Music: ${settings.music ? 'On' : 'Off'}`, action: () => settings.toggle('music') },
-    ...(hasMultipleTracks
-      ? [
-          { key: 'previous-track', label: '◂ Previous Track', action: previousTrack, disabled: !hasPrevious },
-          { key: 'next-track', label: 'Next Track ▸', action: nextTrack },
-        ]
-      : []),
-    {
-      key: 'typewriter',
-      label: `Typewriter: ${settings.typewriter ? 'On' : 'Off'}`,
-      action: () => settings.toggle('typewriter'),
-    },
-  ];
-
-  // The full roving-focus list: the 5 top items, plus (only while the
-  // panel is expanded) the OPTIONS toggles appended after them. This is
-  // what fixes arrow-key nav stopping at the top 5 items when OPTIONS was
-  // open — `selected` now indexes into this combined list, not `items`.
-  const navItems = optionsOpen ? [...items, ...optionControls] : items;
 
   // Reached by arrow-key navigation (the window keydown listener below).
   // Deliberately does NOT call itemRefs.current[clamped]?.focus() — doing
@@ -149,7 +110,7 @@ export default function MainMenu({ reducedMotion }) {
   // (`selected`), which already drives the `▸` marker below — no DOM
   // focus is needed for arrow nav to work or to be visible.
   const focusIndex = (index) => {
-    const clamped = (index + navItems.length) % navItems.length;
+    const clamped = (index + items.length) % items.length;
     setSelected(clamped);
     playSound('navigate');
   };
@@ -167,47 +128,27 @@ export default function MainMenu({ reducedMotion }) {
   // focus on a button first. Enter/Space still activate via the native
   // <button> itself when a button does have focus, so this only adds a
   // path for the (much more common) case where nothing is focused yet.
+  // Ignored while the Settings overlay is open so keys inside the dialog
+  // never drive the menu behind it.
   useEffect(() => {
     const onWindowKeyDown = (event) => {
+      if (settingsOpen) return;
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         focusIndex(selected + 1);
       } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         focusIndex(selected - 1);
-      } else if (event.key === 'Escape' && optionsOpen) {
-        // Back out of the OPTIONS sub-panel before the global
-        // `EscapeBack.jsx` handler would consider `/` (it no-ops there).
-        event.preventDefault();
-        setOptionsOpen(false);
       } else if (event.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') {
         event.preventDefault();
-        // Only the top-level items get the unconditional `select` cue
-        // here — matches each button's own onClick (an OPTIONS toggle's
-        // action already plays whatever sound it needs, e.g. Sound's
-        // does, Motion's doesn't; duplicating `select` on top of that
-        // would make Enter sound different from a click on the same
-        // control).
-        if (selected < items.length) playSound('select');
-        navItems[selected]?.action();
+        playSound('select');
+        items[selected]?.action();
       }
     };
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, navItems.length, items.length, optionsOpen]);
-
-  // If OPTIONS gets closed (via click or Enter) while selection was
-  // sitting on one of the option toggles, `selected` would otherwise
-  // point past the end of the now-shorter `items`-only list. Snap back to
-  // the OPTIONS item itself (always last in `items`) rather than leaving
-  // a stale out-of-range index with no visible `▸` marker.
-  useEffect(() => {
-    if (!optionsOpen) {
-      setSelected((current) => (current >= items.length ? items.length - 1 : current));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [optionsOpen]);
+  }, [selected, items.length, settingsOpen]);
 
   return (
     <div
@@ -264,9 +205,9 @@ export default function MainMenu({ reducedMotion }) {
               <button
                 ref={(el) => (itemRefs.current[index] = el)}
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
                   playSound('select');
-                  item.action();
+                  item.action(event.currentTarget);
                 }}
                 onFocus={() => setSelected(index)}
                 onMouseEnter={() => hoverIndex(index)}
@@ -282,54 +223,6 @@ export default function MainMenu({ reducedMotion }) {
             </li>
           ))}
         </ul>
-
-        {optionsOpen ? (
-          // Toggle labels use font-display (Alfa Slab One), same as every
-          // item in the <ul> above, not font-body. They read as menu
-          // items — same nav, same interaction model — not as resume
-          // body prose, so tokens.css's "titles only" restriction on the
-          // display face doesn't cover them; Inter here read as a plain
-          // settings row bolted onto an in-universe menu.
-          //
-          // Rendered from `optionControls` (defined above, alongside
-          // `items`) instead of five hand-written buttons, so each row
-          // can carry its own combined index into `navItems` and take
-          // part in the same Up/Down roving-focus loop as NEW GAME /
-          // EPISODES / etc. — previously these toggles had no index at
-          // all, so arrow keys could never reach them once the panel was
-          // open (they'd just keep cycling the 5 top-level items).
-          <div
-            role="group"
-            aria-label="Options"
-            className="pointer-events-auto mt-4 flex flex-col gap-2 border-l-2 border-bone/30 pl-4"
-          >
-            {optionControls.map((control, i) => {
-              const combinedIndex = items.length + i;
-              const isSelected = selected === combinedIndex;
-              return (
-                <button
-                  key={control.key}
-                  type="button"
-                  disabled={control.disabled}
-                  onClick={() => {
-                    setSelected(combinedIndex);
-                    control.action();
-                  }}
-                  onFocus={() => setSelected(combinedIndex)}
-                  onMouseEnter={() => hoverIndex(combinedIndex)}
-                  className={`flex items-center gap-2 border-none bg-transparent text-left font-display text-sm uppercase tracking-normal transition-transform duration-[120ms] ease-out disabled:cursor-default disabled:text-bone/30 disabled:hover:text-bone/30 ${
-                    isSelected ? 'translate-x-2 text-bone' : 'text-bone/80 hover:text-bone'
-                  }`}
-                >
-                  <span className="inline-block w-3" aria-hidden="true">
-                    {isSelected ? <span className="text-signal">▸</span> : null}
-                  </span>
-                  {control.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
 
         {/* Keyboard hint. The escape hatch used to need a second line
             spelling out what EXTRAS was, because "EXTRAS" alone didn't

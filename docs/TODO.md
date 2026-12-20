@@ -144,14 +144,15 @@ a reason to retry.
 > into a pop-up menu like a real game has, with a track list I can pick
 > from, instead of toggles squeezed into the main menu."
 
-- [ ] A **pause-style overlay** (ESC or a gear icon, reachable from every
+- [x] A **pause-style overlay** (ESC or a gear icon, reachable from every
       screen): tabs for **Audio** (master / music / effects sliders),
       **Music** (scrollable track list: click to play, current track marked,
       shuffle on/off), and **Display** (motion, typewriter).
-- [ ] Remove the inline OPTIONS panel from `MainMenu.jsx`. OPTIONS now
+- [x] Remove the inline OPTIONS panel from `MainMenu.jsx`. OPTIONS now
       opens the overlay.
-- [ ] Add about 10–15 more approved tracks to `src/assets/audio/`
+- [x] Add about 10–15 more approved tracks to `src/assets/audio/`
       (auto-discovered, so no code change), with credits shown in the Music tab.
+- ✅ **Done 20 Dec.** 26 tracks; checked in Chrome.
 - **Done when:** the overlay works by keyboard, ESC closes it without
   navigating away, and the chosen track and volume persist across reloads.
 

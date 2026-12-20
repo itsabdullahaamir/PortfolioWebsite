@@ -19,7 +19,9 @@
  *
  * `useSound()` is the integration point components should use — it
  * already checks `useSettings().sound` and no-ops when it's off, so
- * callers never need their own if-statement.
+ * callers never need their own if-statement. `setEffectsVolume(v)`
+ * controls the input gain node of the master chain (used for
+ * `masterVolume * effectsVolume` from Settings).
  */
 
 import { useCallback } from 'react';
@@ -27,6 +29,22 @@ import { useSettings } from '../context/SettingsContext.jsx';
 
 let ctx = null;
 let masterInput = null;
+let effectsGain = null;
+let effectsVolume = 1;
+
+/**
+ * Sets the effects volume gain (clamped to [0, 1]) applied at the input
+ * of the master chain, ahead of the compressor. Safe to call before the
+ * AudioContext is lazily created — the value is cached and applied when
+ * `getMasterInput()` builds the chain on first cue playback.
+ */
+export function setEffectsVolume(value) {
+  const num = Number(value);
+  effectsVolume = Number.isFinite(num) ? Math.min(1, Math.max(0, num)) : 1;
+  if (effectsGain && ctx) {
+    effectsGain.gain.setValueAtTime(effectsVolume, ctx.currentTime);
+  }
+}
 
 /*
   Every cue up to now connected straight to `audioCtx.destination`, which
@@ -38,19 +56,24 @@ let masterInput = null;
   miss, so this batch adds real headroom instead of pushing raw gain
   again.
 
-  Chain: source voices -> `glue` (a gentle compressor that evens out the
-  peaks across simultaneously-playing voices, e.g. `intro`'s 3-voice
-  chord) -> `makeup` (a fixed gain stage that then boosts the now-tamed
-  signal well past what raw destination gain could survive) -> `limiter`
-  (a hard brickwall compressor right at the ceiling, so `makeup`'s boost
-  can never actually clip) -> destination. This is the standard
-  "compress, then make up the gain, then limit" mastering chain — it's
-  what lets the perceived loudness go up several times over without the
-  harsh distortion a naive gain increase would cause once voices sum
-  above 1.0.
+  Chain: source voices -> `inputGain` (effects/master volume knob from
+  `setEffectsVolume()`, cached if set before the context exists) -> `glue`
+  (a gentle compressor that evens out the peaks across simultaneously-
+  playing voices, e.g. `intro`'s 3-voice chord) -> `makeup` (a fixed gain
+  stage that then boosts the now-tamed signal well past what raw
+  destination gain could survive) -> `limiter` (a hard brickwall
+  compressor right at the ceiling, so `makeup`'s boost can never actually
+  clip) -> destination. This is the standard "compress, then make up the
+  gain, then limit" mastering chain — it's what lets the perceived
+  loudness go up several times over without the harsh distortion a naive
+  gain increase would cause once voices sum above 1.0.
 */
 function getMasterInput(audioCtx) {
   if (masterInput) return masterInput;
+
+  const inputGain = audioCtx.createGain();
+  inputGain.gain.setValueAtTime(effectsVolume, audioCtx.currentTime);
+  effectsGain = inputGain;
 
   const glue = audioCtx.createDynamicsCompressor();
   glue.threshold.setValueAtTime(-28, audioCtx.currentTime);
@@ -69,11 +92,12 @@ function getMasterInput(audioCtx) {
   limiter.attack.setValueAtTime(0.001, audioCtx.currentTime);
   limiter.release.setValueAtTime(0.08, audioCtx.currentTime);
 
+  inputGain.connect(glue);
   glue.connect(makeup);
   makeup.connect(limiter);
   limiter.connect(audioCtx.destination);
 
-  masterInput = glue;
+  masterInput = inputGain;
   return masterInput;
 }
 

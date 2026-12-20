@@ -1,8 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { setEffectsVolume } from '../lib/sound.js';
 
 /**
- * Motion, sound, and typewriter toggles — the OPTIONS menu item (spec 4.1).
- * Persisted so settings survive a reload.
+ * Motion, sound, music, shuffle, typewriter, and volume settings — backing
+ * the global Settings overlay (`../components/SettingsOverlay.jsx`, opened
+ * from the top-right gear button, OPTIONS in `MainMenu.jsx`, or ESC on
+ * `/`). Persisted so settings survive a reload.
  *
  * `sound` defaults true per direct user request ("the sound of the website
  * should be on, always when a new user comes... they can turn it off if
@@ -18,30 +21,60 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
  * unprompted.
  *
  * `music` is a separate toggle, added for `../components/BackgroundMusic.jsx`
- * (the main-menu lofi playlist, direct user request — see
+ * (the site-wide lofi playlist, direct user request — see
  * `../components/CLAUDE.md` and `../lib/CLAUDE.md`). Deliberately its own
  * flag rather than reusing `sound`: a visitor may want the short UI blips
  * without a continuous music bed, or vice versa. Same autoplay guarantee
  * applies — `<audio>.play()` needs a prior user gesture, which
  * `StartPrompt.jsx` (Beat 0) already provides before the menu can render.
+ *
+ * `masterVolume`, `musicVolume`, and `effectsVolume` are 0..1 scalars.
+ * This provider pushes `masterVolume * effectsVolume` directly to
+ * `sound.js`'s `setEffectsVolume()`, while `BackgroundMusic.jsx` watches
+ * `masterVolume * musicVolume` for the `<audio>` element.
+ *
+ * `settingsOpen`, `openSettings(opener)`, `closeSettings()`, and
+ * `returnFocusRef` live here as the single source of truth for whether the
+ * Settings overlay is open — shared by `SettingsOverlay.jsx` (capture-phase
+ * ESC close + focus restore), `SettingsButton.jsx`, `MainMenu.jsx`, and
+ * `EscapeBack.jsx` (so ESC closes the overlay instead of navigating).
  */
 
 const STORAGE_KEY = 'tt_resume_settings';
 
 const DEFAULTS = {
   motion: true, // false disables parallax/typewriter/transitions on top of prefers-reduced-motion
-  sound: true, // on by default; user can toggle off in OPTIONS — see comment above
+  sound: true, // on by default; user can toggle off in Settings — see comment above
   typewriter: true,
   music: true, // on by default, same rationale as `sound` — see comment above
+  masterVolume: 1,
+  musicVolume: 0.7,
+  effectsVolume: 1,
+  shuffle: true,
 };
 
 const SettingsContext = createContext(null);
+
+function clampVolume(value, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(1, Math.max(0, num));
+}
 
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULTS;
-    return { ...DEFAULTS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return DEFAULTS;
+    return {
+      ...DEFAULTS,
+      ...parsed,
+      masterVolume: clampVolume(parsed.masterVolume, DEFAULTS.masterVolume),
+      musicVolume: clampVolume(parsed.musicVolume, DEFAULTS.musicVolume),
+      effectsVolume: clampVolume(parsed.effectsVolume, DEFAULTS.effectsVolume),
+      shuffle: typeof parsed.shuffle === 'boolean' ? parsed.shuffle : DEFAULTS.shuffle,
+    };
   } catch {
     return DEFAULTS;
   }
@@ -49,14 +82,57 @@ function loadSettings() {
 
 export function SettingsProvider({ children }) {
   const [settings, setSettings] = useState(loadSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const returnFocusRef = useRef(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota or private-mode access errors.
+    }
   }, [settings]);
 
-  const toggle = (key) => setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  useEffect(() => {
+    setEffectsVolume(settings.masterVolume * settings.effectsVolume);
+  }, [settings.masterVolume, settings.effectsVolume]);
 
-  const value = useMemo(() => ({ ...settings, toggle }), [settings]);
+  const toggle = useCallback(
+    (key) => setSettings((prev) => ({ ...prev, [key]: !prev[key] })),
+    [],
+  );
+
+  const set = useCallback((key, value) => {
+    setSettings((prev) => {
+      if (key === 'masterVolume' || key === 'musicVolume' || key === 'effectsVolume') {
+        return { ...prev, [key]: clampVolume(value, prev[key]) };
+      }
+      return { ...prev, [key]: value };
+    });
+  }, []);
+
+  const openSettings = useCallback((opener = null) => {
+    returnFocusRef.current =
+      opener ?? (typeof document !== 'undefined' ? document.activeElement : null);
+    setSettingsOpen(true);
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      ...settings,
+      toggle,
+      set,
+      settingsOpen,
+      openSettings,
+      closeSettings,
+      returnFocusRef,
+    }),
+    [settings, toggle, set, settingsOpen, openSettings, closeSettings],
+  );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
