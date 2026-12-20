@@ -52,19 +52,20 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 > shakes when something lands, there's a short freeze on a hit, every action
 > makes a sound, and unlocking a door feels like a reward."
 
-- [ ] Add `shake(strength, ms)`, `hitstop(ms)` and `particles(...)` to
+- [x] Add `shake(strength, ms)`, `hitstop(ms)` and `particles(...)` to
       `src/game/engine.js` / `draw.js` as additions only (the engine contract
       stays frozen). Every scene gets them through `ctx`, so no scene
       hand-rolls its own.
-- [ ] Add a game sound set to `src/lib/sound.js` (synthesized, no files):
+- [x] Add a game sound set to `src/lib/sound.js` (synthesized, no files):
       `land`, `perfect`, `miss`, `pickup`, `tick`, `fail`, `win`, `unlock`,
       plus a pitch that climbs with each perfect in a row.
-- [ ] Door unlock on `/floor`: the lock breaks off, the light spills out,
+- [x] Door unlock on `/floor`: the lock breaks off, the light spills out,
       a chord plays and the camera nudges.
-- [ ] All of it is off when reduced motion is on (shake and particles) or
+- [x] All of it is off when reduced motion is on (shake and particles) or
       sound is off.
 - **Done when:** a test scene shows shake, hitstop and particles each
   firing, and `verify:scenes` passes.
+- ✅ **Done 20 Dec.** `npm run verify:feel` is the test; THE STACK is the demo scene.
 
 ## Step 2: The game shell (pre-game, record reveal, results). Fixes all five games
 

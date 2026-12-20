@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "verify:scenes": "node scripts/verify-scenes.mjs"
+    "verify:scenes": "node scripts/verify-scenes.mjs",
+    "verify:feel": "node scripts/verify-feel.mjs"
   },
   "dependencies": {
     "framer-motion": "^13.1.1",

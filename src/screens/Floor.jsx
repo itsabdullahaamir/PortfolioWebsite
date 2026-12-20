@@ -32,6 +32,7 @@ import { useToast } from '../components/ToastProvider.jsx';
  * you at the desk where the story does.
  */
 const SPAWN_KEY = 'tt_floor_spawn';
+const SEEN_UNLOCKED_KEY = 'tt_doors_seen_unlocked';
 
 export default function Floor() {
   const navigate = useNavigate();
@@ -68,14 +69,31 @@ export default function Floor() {
     [cleared],
   );
 
+  const [justUnlocked] = useState(() => {
+    try {
+      const raw = localStorage.getItem(SEEN_UNLOCKED_KEY);
+      // First visit ever: seed the seen list in the effect below and
+      // animate nothing so already-unlocked doors don't replay.
+      if (raw === null) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set(parsed);
+      return doors
+        .filter((door, index) => index > 0 && door.unlocked && !seen.has(door.episodeId))
+        .map((door) => door.episodeId);
+    } catch {
+      return [];
+    }
+  });
+
   const handlePrompt = useCallback((next) => {
     promptRef.current = next;
     setPrompt(next);
   }, []);
 
   const sceneFactory = useCallback(
-    () => createOverworld({ doors, startNear, onPrompt: handlePrompt }),
-    [doors, startNear, handlePrompt],
+    () => createOverworld({ doors, startNear, onPrompt: handlePrompt, justUnlocked }),
+    [doors, startNear, handlePrompt, justUnlocked],
   );
 
   const handleEvent = useCallback(
@@ -109,6 +127,17 @@ export default function Floor() {
       /* ignore */
     }
   }, []);
+
+  // Persist every currently-unlocked door ID after the initial snapshot
+  // has been taken, keeping StrictMode's double-invoke harmless.
+  useEffect(() => {
+    try {
+      const unlockedIds = doors.filter((door) => door.unlocked).map((door) => door.episodeId);
+      localStorage.setItem(SEEN_UNLOCKED_KEY, JSON.stringify(unlockedIds));
+    } catch {
+      /* private mode; falling back to no unlock animation is safe */
+    }
+  }, [doors]);
 
   const promptLabel = (() => {
     if (!prompt) return 'Walk left or right to find a door.';

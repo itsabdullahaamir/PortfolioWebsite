@@ -389,3 +389,24 @@ export function grain(g, w, h, amount = 0.03, reducedMotion = false, frame = 0) 
   g.fillRect(-40, -40, w + 80, h + 80);
   g.restore();
 }
+
+/**
+ * Render particles spawned by engine.js's createFeel().burst().
+ * Small filled squares, fading linearly with remaining life, coloured
+ * solely through palette keys so no hex literals enter the game layer.
+ */
+export function drawParticles(g, particles, palette) {
+  if (!particles || particles.length === 0) return;
+  g.save();
+  for (const p of particles) {
+    const color = palette[p.color] || palette.bone;
+    if (!color) continue;
+    const a = clamp(p.life / (p.maxLife || 1), 0, 1);
+    if (a <= 0) continue;
+    g.globalAlpha = a;
+    g.fillStyle = color;
+    const half = p.size / 2;
+    g.fillRect(p.x - half, p.y - half, p.size, p.size);
+  }
+  g.restore();
+}

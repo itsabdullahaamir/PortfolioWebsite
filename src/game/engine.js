@@ -43,15 +43,153 @@
  *   ctx.palette           { ink, paper, shadow, signal, dusk, bone }
  *   ctx.reducedMotion     boolean; honour it (root CLAUDE.md 6 rule 5)
  *   ctx.emit(name, data)  send an event up to React
- *   ctx.sound(name)       play a cue from src/lib/sound.js
+ *   ctx.sound(name, ...)  play a cue from src/lib/sound.js
  *   ctx.state             free-form object a scene may stash things on
+ *   ctx.shake(str, ms)    screen shake in virtual px, decays linearly
+ *   ctx.hitstop(ms)       freeze scene updates for ms (input preserved)
+ *   ctx.burst(opts)       spawn particles ({ x, y, count, color, ... })
  */
+
+import { drawParticles } from './draw.js';
 
 export const VW = 960;
 export const VH = 540;
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
+const MAX_PARTICLES = 300;
+const FEEL_EPS = 1e-6;
+
+/* -- Game feel -------------------------------------------------------
+   Shared screen shake, hitstop, and particles. Kept DOM-free so tests
+   can drive it directly in Node without stubbing window/document. */
+
+export function createFeel({ reducedMotion = false, random = Math.random } = {}) {
+  let clock = 0;
+  let shakeStrength = 0;
+  let shakeStart = 0;
+  let shakeEnd = 0;
+  let hitstopRemaining = 0;
+  const particles = [];
+
+  const feel = {
+    reducedMotion: Boolean(reducedMotion),
+    particles,
+
+    shake(strength, ms) {
+      if (feel.reducedMotion) return;
+      if (!(strength > 0) || !(ms > 0)) return;
+      const end = clock + ms / 1000;
+      if (clock >= shakeEnd) {
+        shakeStrength = strength;
+        shakeStart = clock;
+        shakeEnd = end;
+      } else {
+        // Overlapping shakes keep the stronger peak and the later end.
+        if (strength > shakeStrength) {
+          shakeStrength = strength;
+          shakeStart = clock;
+        }
+        if (end > shakeEnd) shakeEnd = end;
+      }
+    },
+
+    hitstop(ms) {
+      if (!(ms > 0)) return;
+      hitstopRemaining = Math.max(hitstopRemaining, ms / 1000);
+    },
+
+    burst({
+      x,
+      y,
+      count = 12,
+      color = 'bone',
+      speed = 160,
+      spread = Math.PI * 2,
+      angle = -Math.PI / 2,
+      life = 0.6,
+      gravity = 500,
+      size = 2.5,
+    } = {}) {
+      if (feel.reducedMotion) return;
+      const n = Math.max(0, Math.floor(count));
+      if (n === 0 || !(life > 0)) return;
+      for (let i = 0; i < n; i += 1) {
+        const a = angle + (random() - 0.5) * spread;
+        const v = speed * (0.45 + random() * 0.55);
+        const pLife = life * (0.6 + random() * 0.4);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(a) * v,
+          vy: Math.sin(a) * v,
+          color,
+          life: pLife,
+          maxLife: pLife,
+          gravity,
+          size,
+        });
+      }
+      if (particles.length > MAX_PARTICLES) {
+        particles.splice(0, particles.length - MAX_PARTICLES);
+      }
+    },
+
+    step(dt) {
+      clock += dt;
+      if (clock >= shakeEnd - FEEL_EPS) {
+        shakeStrength = 0;
+        shakeStart = 0;
+        shakeEnd = 0;
+      }
+
+      // Particles keep moving through hitstop so impacts feel alive even
+      // while the scene itself is frozen.
+      for (let i = particles.length - 1; i >= 0; i -= 1) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= FEEL_EPS) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+
+      const frozen = hitstopRemaining > 0;
+      if (frozen) {
+        hitstopRemaining -= dt;
+        if (hitstopRemaining <= FEEL_EPS) hitstopRemaining = 0;
+      }
+      return frozen;
+    },
+
+    offset() {
+      if (feel.reducedMotion || shakeStrength <= 0 || clock >= shakeEnd - FEEL_EPS) {
+        return { x: 0, y: 0 };
+      }
+      const span = Math.max(shakeEnd - shakeStart, FEEL_EPS);
+      const frac = Math.max(0, Math.min(1, (shakeEnd - clock) / span));
+      const amp = shakeStrength * frac;
+      return {
+        x: (random() * 2 - 1) * amp || 0,
+        y: (random() * 2 - 1) * amp || 0,
+      };
+    },
+
+    reset() {
+      clock = 0;
+      shakeStrength = 0;
+      shakeStart = 0;
+      shakeEnd = 0;
+      hitstopRemaining = 0;
+      particles.length = 0;
+    },
+  };
+
+  return feel;
+}
 
 /* -- Input -----------------------------------------------------------
    Actions are named, never raw keys, so a scene says pressed('action')
@@ -208,6 +346,7 @@ export function createGame(canvas, options = {}) {
   });
 
   const input = createInput(canvas, toVirtual);
+  const feel = createFeel({ reducedMotion });
 
   const ctx = {
     W: VW,
@@ -220,6 +359,9 @@ export function createGame(canvas, options = {}) {
     emit,
     sound,
     state: {},
+    shake: (strength, ms) => feel.shake(strength, ms),
+    hitstop: (ms) => feel.hitstop(ms),
+    burst: (opts) => feel.burst(opts),
     dpr: 1,
     cssW: 1,
     cssH: 1,
@@ -256,7 +398,11 @@ export function createGame(canvas, options = {}) {
     g.beginPath();
     g.rect(0, 0, VW, VH);
     g.clip();
+    feel.reducedMotion = Boolean(ctx.reducedMotion);
+    const shakeOff = feel.offset();
+    if (shakeOff.x || shakeOff.y) g.translate(shakeOff.x, shakeOff.y);
     scene?.draw?.(g, ctx);
+    drawParticles(g, feel.particles, palette);
     g.restore();
   }
 
@@ -273,10 +419,13 @@ export function createGame(canvas, options = {}) {
 
     let steps = 0;
     while (accumulator >= STEP && steps < MAX_STEPS) {
-      ctx.time += STEP;
-      ctx.frame += 1;
-      scene?.update?.(STEP, ctx);
-      input.flush();
+      feel.reducedMotion = Boolean(ctx.reducedMotion);
+      if (!feel.step(STEP)) {
+        ctx.time += STEP;
+        ctx.frame += 1;
+        scene?.update?.(STEP, ctx);
+        input.flush();
+      }
       accumulator -= STEP;
       steps += 1;
     }
@@ -298,6 +447,8 @@ export function createGame(canvas, options = {}) {
       ctx.time = 0;
       ctx.frame = 0;
       ctx.state = {};
+      feel.reducedMotion = Boolean(ctx.reducedMotion);
+      feel.reset();
       accumulator = 0;
       scene?.init?.(ctx);
       render();

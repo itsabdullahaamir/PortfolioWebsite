@@ -52,6 +52,7 @@ const BLOCK_H = 44;
 const START_W = 300;
 const BASE_SPEED = 190;
 const MIN_W = 24;
+const PERFECT_PX = 6;
 
 export function createStack(config) {
   const { beats = [], onDone = () => {} } = config;
@@ -61,8 +62,8 @@ export function createStack(config) {
   let moving = null;
   let landed = 0;
   let misses = 0;
+  let streak = 0;
   let finished = false;
-  let shake = 0;
   /** Overhang shards still falling, purely decorative. */
   let debris = [];
   let flash = 0;
@@ -93,6 +94,7 @@ export function createStack(config) {
       tower = [{ x: (ctx.W - START_W) / 2, w: START_W, seed: 7 }];
       landed = 0;
       misses = 0;
+      streak = 0;
       finished = false;
       debris = [];
       spawnBlock();
@@ -100,7 +102,6 @@ export function createStack(config) {
     },
 
     update(dt, ctx) {
-      shake = Math.max(0, shake - dt * 4);
       flash = Math.max(0, flash - dt * 3);
       for (const d of debris) {
         d.vy += 900 * dt;
@@ -133,8 +134,9 @@ export function createStack(config) {
       if (overlap <= 0) {
         // Missed the tower entirely.
         misses += 1;
-        shake = 1;
-        ctx.sound('toast');
+        streak = 0;
+        ctx.sound('miss');
+        ctx.shake?.(6, 260);
         debris.push({
           x: moving.x,
           y: ctx.H - 90 - landed * BLOCK_H,
@@ -173,16 +175,60 @@ export function createStack(config) {
         });
       }
 
-      tower.push({ x: left, w: Math.max(MIN_W, overlap), seed: 40 + landed * 31 });
+      const isPerfect = Math.abs(moving.x - below.x) <= PERFECT_PX;
+      const blockW = Math.max(MIN_W, overlap);
+      tower.push({ x: left, w: blockW, seed: 40 + landed * 31 });
       landed += 1;
       flash = 1;
-      ctx.sound('select');
+
+      // Convert block seam/top to virtual screen coords because engine
+      // particles render outside this scene's camera transform.
+      const groundY = ctx.H - 46;
+      const camera = Math.max(0, landed * BLOCK_H - 150);
+      const edgeY = groundY - landed * BLOCK_H + camera;
+      const topY = edgeY - BLOCK_H;
+
+      ctx.sound('land');
+      ctx.shake?.(2, 120);
+      ctx.burst?.({
+        x: left + blockW / 2,
+        y: edgeY,
+        count: 8,
+        color: 'paper',
+        speed: 95,
+        spread: Math.PI,
+        angle: -Math.PI / 2,
+        life: 0.42,
+        gravity: 340,
+        size: 2.5,
+      });
+
+      if (isPerfect) {
+        ctx.sound('perfect', streak);
+        streak += 1;
+        ctx.hitstop?.(60);
+        ctx.burst?.({
+          x: left + blockW / 2,
+          y: topY,
+          count: 20,
+          color: 'bone',
+          speed: 190,
+          spread: Math.PI * 0.9,
+          angle: -Math.PI / 2,
+          life: 0.65,
+          gravity: 420,
+          size: 3,
+        });
+      } else {
+        streak = 0;
+      }
 
       // The payload: one beat per placed block, in order.
       if (landed - 1 < total) ctx.emit('reveal', { index: landed - 1 });
       ctx.emit('progress', { value: clamp(landed / total, 0, 1) });
 
       if (landed >= total) {
+        ctx.sound('win');
         finish(ctx, 'win');
         return;
       }
@@ -205,9 +251,6 @@ export function createStack(config) {
       drawBackdrop(g, ctx);
 
       g.save();
-      if (shake > 0 && !ctx.reducedMotion) {
-        g.translate((Math.random() - 0.5) * 9 * shake, (Math.random() - 0.5) * 9 * shake);
-      }
 
       // The camera rises as the tower does, so the top block stays in a
       // comfortable band instead of climbing off the frame.

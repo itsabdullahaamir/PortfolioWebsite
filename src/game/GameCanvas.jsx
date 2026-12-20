@@ -88,7 +88,7 @@ export default function GameCanvas({
       palette: readPalette(),
       reducedMotion,
       emit: (name, data) => onEventRef.current?.(name, data),
-      sound: (name) => soundRef.current?.(name),
+      sound: (name, ...args) => soundRef.current?.(name, ...args),
     });
     gameRef.current = game;
     game.setScene(scene());

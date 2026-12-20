@@ -74,3 +74,7 @@ beats since nothing is mounted behind the departing beat).
   `${first} to ${last}`, not `${first} — ${last}`) — had their em dashes
   removed on user instruction. No logic changed; the `/present/i` span
   detector still matches the new lowercase `to present` timestamps.
+
+## Step 1 (20 Dec): `Floor.jsx` door-unlock tracking
+
+`Floor.jsx` keeps `tt_doors_seen_unlocked` in localStorage and, once per mount (a `useState` initializer, so StrictMode is harmless), passes `justUnlocked` to `createOverworld`: doors that are unlocked, are not door 1, and have not been seen unlocked. An effect then records every unlocked door as seen. On the first visit ever, with no key yet, nothing animates, so existing visitors don't get a replay of doors they opened weeks ago.

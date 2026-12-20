@@ -82,3 +82,7 @@ the 3.2 makeup gain scheduled, all four cues (`navigate`/`select`/`toast`/
   own file rather than overloading `sound.js` — the folder is for
   non-visual utilities generally, not exclusively audio, but each file
   should still own one concern.
+
+## Step 1 (20 Dec): game sound set
+
+`sound.js` gained eight synthesized game cues (still no files): `land`, `perfect(streak)` (a semitone higher per consecutive perfect, capped at an octave), `miss`, `pickup`, `tick`, `fail`, `win`, and `unlock` (a new `noiseBurst()` clunk under a staggered three-voice chord). `useSound()` now forwards extra arguments, `play(name, ...args)`, and `../game/GameCanvas.jsx` forwards them from `ctx.sound` too. Still gated by the Settings sound toggle in exactly one place.

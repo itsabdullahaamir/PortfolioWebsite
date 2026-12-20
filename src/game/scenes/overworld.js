@@ -97,12 +97,19 @@ const REACH = 115;
  * @param {object} config
  * @param {Array}  config.doors      [{ episodeId, number, title, unlocked, cleared }]
  * @param {string} config.startNear  episodeId to spawn beside, or null for the desk
+ * @param {string[]} config.justUnlocked episodeIds that should play the one-time unlock animation
  * @param {(payload:object)=>void} config.onPrompt  called when the focused
  *        interactable changes, so React can mirror it as real DOM text
  *        (a canvas prompt is invisible to a screen reader).
  */
+const UNLOCK_DELAY = 0.5;
+const UNLOCK_DURATION = 1.4;
+const UNLOCK_TRANSOM_RAMP = 0.8;
+
 export function createOverworld(config) {
-  const { doors = [], startNear = null, onPrompt = () => {} } = config;
+  const { doors = [], startNear = null, justUnlocked = [], onPrompt = () => {} } = config;
+  const unlockSet = new Set(justUnlocked);
+  const unlocks = new Map();
 
   const worldEnd = FIRST_DOOR_X + DOOR_SPACING * Math.max(1, doors.length) + 120;
 
@@ -164,10 +171,66 @@ export function createOverworld(config) {
     init(ctx) {
       onPrompt(null);
       ctx.state.introFade = 0;
+      unlocks.clear();
+      for (const spot of spots) {
+        if (spot.kind === 'door' && spot.door.unlocked && unlockSet.has(spot.door.episodeId)) {
+          unlocks.set(spot.door.episodeId, {
+            spot,
+            t: -UNLOCK_DELAY,
+            triggered: false,
+            done: false,
+            halves: null,
+          });
+        }
+      }
     },
 
     update(dt, ctx) {
       const { input } = ctx;
+
+      // One-time unlock animations run independently so the player can
+      // keep walking through the corridor while a door opens.
+      for (const anim of unlocks.values()) {
+        if (anim.done) continue;
+        anim.t += dt;
+        if (!anim.triggered && anim.t >= 0) {
+          anim.triggered = true;
+          ctx.sound('unlock');
+          if (ctx.reducedMotion) {
+            anim.done = true;
+            continue;
+          }
+          ctx.shake?.(3, 300);
+          const cam = clamp(camera, ctx.W / 2 - 120, worldEnd - ctx.W / 2 + 200);
+          const sx = anim.spot.x - cam + ctx.W / 2;
+          ctx.burst?.({
+            x: sx,
+            y: FLOOR_Y - DOOR_H / 2,
+            count: 22,
+            color: 'bone',
+            speed: 190,
+            spread: Math.PI * 2,
+            angle: -Math.PI / 2,
+            life: 0.75,
+            gravity: 460,
+            size: 3,
+          });
+          const halfLen = DOOR_W / 2 + 12;
+          anim.halves = [
+            { ox: -halfLen / 2, oy: 0, vx: -68, vy: -115, rot: -0.13, spin: -3.2 },
+            { ox: halfLen / 2, oy: 0, vx: 72, vy: -95, rot: -0.13, spin: 3.6 },
+          ];
+        }
+        if (anim.halves) {
+          for (const h of anim.halves) {
+            h.vy += 680 * dt;
+            h.ox += h.vx * dt;
+            h.oy += h.vy * dt;
+            h.rot += h.spin * dt;
+          }
+        }
+        if (anim.t >= UNLOCK_DURATION) anim.done = true;
+      }
 
       if (entering) {
         entering.t += dt;
@@ -269,7 +332,9 @@ export function createOverworld(config) {
       drawPinboard(g, ctx, shift, focused?.kind === 'pinboard');
       drawStairs(g, ctx, shift);
       for (const spot of spots) {
-        if (spot.kind === 'door') drawDoor(g, ctx, spot, shift);
+        if (spot.kind === 'door') {
+          drawDoor(g, ctx, spot, shift, unlocks.get(spot.door.episodeId));
+        }
       }
       drawFloor(g, ctx, shift);
       /*
@@ -606,7 +671,7 @@ function drawStairs(g, ctx, shift) {
   });
 }
 
-function drawDoor(g, ctx, spot, shift) {
+function drawDoor(g, ctx, spot, shift, unlockAnim = null) {
   const { palette } = ctx;
   const x = spot.x + shift;
   if (x < -240 || x > ctx.W + 240) return;
@@ -614,10 +679,16 @@ function drawDoor(g, ctx, spot, shift) {
   const { door } = spot;
   const top = FLOOR_Y - DOOR_H;
   const left = x - DOOR_W / 2;
+  const activeUnlock = unlockAnim && !unlockAnim.done ? unlockAnim : null;
+  const visualUnlocked = activeUnlock ? activeUnlock.triggered : door.unlocked;
 
   // Transom above the door. Lit = open. This is the single readable
   // signal for gating: a dark transom is a locked door, no icon needed.
-  const lit = door.unlocked ? (door.cleared ? 0.55 : 1) : 0;
+  const baseLit = visualUnlocked ? (door.cleared ? 0.55 : 1) : 0;
+  const lit =
+    activeUnlock && activeUnlock.triggered
+      ? baseLit * clamp(activeUnlock.t / UNLOCK_TRANSOM_RAMP, 0, 1)
+      : baseLit;
   if (lit > 0) {
     litWindow(g, left + 12, top - 34, DOOR_W - 24, 24, palette, lit);
     // Light spilling out across the corridor floor.
@@ -627,20 +698,20 @@ function drawDoor(g, ctx, spot, shift) {
   // Frame and leaf.
   g.fillStyle = palette.ink;
   g.fillRect(left - 10, top - 42, DOOR_W + 20, DOOR_H + 42);
-  fillRough(g, left, top, DOOR_W, DOOR_H, door.unlocked ? palette.shadow : palette.ink, spot.index * 9 + 5, 3);
-  g.strokeStyle = door.unlocked ? rgba(palette.bone, 0.42) : rgba(palette.bone, 0.14);
+  fillRough(g, left, top, DOOR_W, DOOR_H, visualUnlocked ? palette.shadow : palette.ink, spot.index * 9 + 5, 3);
+  g.strokeStyle = visualUnlocked ? rgba(palette.bone, 0.42) : rgba(palette.bone, 0.14);
   g.lineWidth = 1.75;
   g.strokeRect(left, top, DOOR_W, DOOR_H);
 
   // Handle.
-  g.fillStyle = door.unlocked ? rgba(palette.bone, 0.6) : rgba(palette.bone, 0.16);
+  g.fillStyle = visualUnlocked ? rgba(palette.bone, 0.6) : rgba(palette.bone, 0.16);
   g.fillRect(left + DOOR_W - 26, top + DOOR_H / 2 - 4, 14, 8);
 
   // Episode number, stencilled on the door.
   text(g, String(door.number), x, top + 66, {
     size: 44,
     face: DISPLAY,
-    color: door.unlocked ? rgba(palette.bone, 0.9) : rgba(palette.bone, 0.2),
+    color: visualUnlocked ? rgba(palette.bone, 0.9) : rgba(palette.bone, 0.2),
     align: 'center',
   });
 
@@ -657,15 +728,28 @@ function drawDoor(g, ctx, spot, shift) {
 
   // Locked doors get a physical bar rather than a padlock glyph -- an
   // icon set is on this project's do-not-add list (root CLAUDE.md phase 4).
-  if (!door.unlocked) {
+  if (!visualUnlocked) {
     g.fillStyle = rgba(palette.bone, 0.22);
     g.save();
     g.translate(x, top + DOOR_H / 2);
     g.rotate(-0.13);
     g.fillRect(-DOOR_W / 2 - 12, -7, DOOR_W + 24, 14);
     g.restore();
+  } else if (activeUnlock && activeUnlock.halves && !ctx.reducedMotion) {
+    // Broken bar halves fall away and fade after the lock snaps open.
+    const barAlpha = clamp(1 - activeUnlock.t / 1.15, 0, 1);
+    if (barAlpha > 0.01) {
+      const halfLen = DOOR_W / 2 + 12;
+      g.fillStyle = rgba(palette.bone, 0.28 * barAlpha);
+      for (const h of activeUnlock.halves) {
+        g.save();
+        g.translate(x + h.ox, top + DOOR_H / 2 + h.oy);
+        g.rotate(h.rot);
+        g.fillRect(-halfLen / 2, -7, halfLen, 14);
+        g.restore();
+      }
+    }
   }
-
 }
 
 /** Drawn in its own pass after the floor — see the call site for why. */

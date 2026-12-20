@@ -180,6 +180,36 @@ function getNoiseBuffer(audioCtx) {
 }
 
 /*
+  Short band-limited noise transient reusing the shared noise buffer.
+  Gives mechanical cues (like a door latch clunking open) physical
+  texture that a pure oscillator cannot.
+*/
+function noiseBurst({ duration = 0.08, freq = 320, Q = 1.5, gain = 0.14, delay = 0 } = {}) {
+  const audioCtx = getContext();
+  if (!audioCtx) return;
+
+  const start = audioCtx.currentTime + delay;
+  const source = audioCtx.createBufferSource();
+  source.buffer = getNoiseBuffer(audioCtx);
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.setValueAtTime(Q, start);
+  filter.frequency.setValueAtTime(freq, start);
+
+  const amp = audioCtx.createGain();
+  amp.gain.setValueAtTime(0.0001, start);
+  amp.gain.linearRampToValueAtTime(gain, start + 0.004);
+  amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+  source.connect(filter);
+  filter.connect(amp);
+  amp.connect(getMasterInput(audioCtx));
+  source.start(start);
+  source.stop(start + duration + 0.03);
+}
+
+/*
   The route-change "whoosh" — the camera-move cue for
   `components/PageTransition.jsx`. Direct user request: "a WHOOSH slow
   sound effect as we move into the center of the screen with the
@@ -332,6 +362,52 @@ export const sounds = {
   whooshIn: () => whoosh({ direction: 'in' }),
   whooshOut: () => whoosh({ direction: 'out' }),
 
+  // Short low thud when a block or object settles into place.
+  land: () => blip({ freq: 140, duration: 0.09, type: 'triangle', gain: 0.15, glideTo: 62 }),
+
+  // Bright reward note that climbs a semitone per consecutive perfect,
+  // capped at one octave so a long streak stays pleasant rather than shrill.
+  perfect: (streak = 0) => {
+    const step = Math.max(0, Math.min(12, Math.floor(streak)));
+    const freq = 523.25 * Math.pow(2, step / 12);
+    blip({ freq, duration: 0.16, type: 'triangle', gain: 0.13 });
+    blip({ freq: freq * 1.5, duration: 0.11, type: 'sine', gain: 0.05, delay: 0.025 });
+  },
+
+  // Dull downward glide for a missed drop or swing.
+  miss: () => blip({ freq: 190, duration: 0.24, type: 'triangle', gain: 0.14, glideTo: 82 }),
+
+  // Two quick rising notes when collecting something.
+  pickup: () => {
+    blip({ freq: 440, duration: 0.07, type: 'sine', gain: 0.11, delay: 0 });
+    blip({ freq: 659.25, duration: 0.1, type: 'sine', gain: 0.12, delay: 0.055 });
+  },
+
+  // Very short mechanical click for timers or rapid steps.
+  tick: () => blip({ freq: 920, duration: 0.025, type: 'triangle', gain: 0.08, glideTo: 520 }),
+
+  // Descending two-note cue for an early failure or wrong move.
+  fail: () => {
+    blip({ freq: 293.66, duration: 0.13, type: 'triangle', gain: 0.13, delay: 0 });
+    blip({ freq: 220, duration: 0.22, type: 'triangle', gain: 0.12, glideTo: 185, delay: 0.11 });
+  },
+
+  // Short rising three-note major arpeggio when clearing a minigame.
+  win: () => {
+    blip({ freq: 392.0, duration: 0.14, type: 'triangle', gain: 0.12, delay: 0 });
+    blip({ freq: 493.88, duration: 0.14, type: 'triangle', gain: 0.12, delay: 0.08 });
+    blip({ freq: 587.33, duration: 0.28, type: 'sine', gain: 0.14, delay: 0.16 });
+  },
+
+  // Overworld door unlock: a short noise clunk followed by a warm
+  // three-voice staggered chord ringing ~0.8s.
+  unlock: () => {
+    noiseBurst({ duration: 0.085, freq: 320, Q: 1.5, gain: 0.14, delay: 0 });
+    blip({ freq: 196.0, duration: 0.78, type: 'triangle', gain: 0.12, delay: 0.04 });
+    blip({ freq: 246.94, duration: 0.74, type: 'sine', gain: 0.1, delay: 0.08 });
+    blip({ freq: 293.66, duration: 0.7, type: 'sine', gain: 0.1, delay: 0.12 });
+  },
+
   intro: () => {
     const voices = [
       blip({ freq: 130.81, duration: 0.22, type: 'triangle', gain: 0.44, delay: 0 }), // C3
@@ -345,19 +421,17 @@ export const sounds = {
 };
 
 /**
- * `useSound()('navigate' | 'select' | 'toast' | 'whooshIn' |
- * 'whooshOut' | 'intro')` — gated on the
- * Settings sound toggle so no caller needs its own `if (sound)` check.
- * Returns whatever the underlying cue returns (`undefined` for most;
- * `intro` returns a `stop()` function — see `sounds.intro` above) so a
- * caller that needs to cut a cue short still can.
+ * `useSound()(name, ...args)` — gated on the Settings sound toggle so no
+ * caller needs its own `if (sound)` check. Forwards optional arguments
+ * (such as `perfect(streak)`) and returns whatever the underlying cue
+ * returns (`undefined` for most; `intro` returns a `stop()` function).
  */
 export function useSound() {
   const { sound } = useSettings();
   return useCallback(
-    (name) => {
+    (name, ...args) => {
       if (!sound) return undefined;
-      return sounds[name]?.();
+      return sounds[name]?.(...args);
     },
     [sound],
   );
