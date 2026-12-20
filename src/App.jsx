@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useOutlet } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { ProgressProvider } from './context/ProgressContext.jsx';
@@ -15,8 +15,11 @@ import ChapterSelect from './screens/ChapterSelect.jsx';
 import EpisodeView from './screens/EpisodeView.jsx';
 import PlainResume from './screens/PlainResume.jsx';
 import DesignGallery from './screens/DesignGallery.jsx';
-import Floor from './screens/Floor.jsx';
-import Play from './screens/Play.jsx';
+// The game surface is split out of the main bundle: a visitor who only reads
+// the resume never downloads the canvas engine or the five scenes.
+const Floor = lazy(() => import('./screens/Floor.jsx'));
+const Play = lazy(() => import('./screens/Play.jsx'));
+const gameFallback = <main className="game-surface min-h-screen bg-ink" />;
 
 /**
  * Route-change transition. `TitleScreen`/`ChapterSelect`/`EpisodeView`/
@@ -128,8 +131,8 @@ export default function App() {
                       sit inside the same AnimatedOutlet layout as every
                       other screen so the camera dolly, the scroll reset
                       and ESC all treat them like anywhere else. */}
-                  <Route path="/floor" element={<Floor />} />
-                  <Route path="/play/:id" element={<Play />} />
+                  <Route path="/floor" element={<Suspense fallback={gameFallback}><Floor /></Suspense>} />
+                  <Route path="/play/:id" element={<Suspense fallback={gameFallback}><Play /></Suspense>} />
                 </Route>
               </Routes>
             </ToastProvider>

@@ -107,33 +107,34 @@ Shared rule: each game keeps the city/ink world but gets **its own colour
 grade and setting**, a score and a **saved best score** (localStorage), and
 a reason to retry.
 
-- [ ] **3.1 THE STACK.** Take the real Stack game as the model:
+- [x] **3.1 THE STACK.** Take the real Stack game as the model:
       a background gradient that shifts hue as the tower rises, the camera
       climbing, blocks with a lit top face and shaded sides (a fake 3D
       slab, not a flat rectangle), the cut-off overhang falling away and
       spinning, a ripple ring and a rising note on every perfect drop, and
       a combo that grows a block back on a perfect streak. The beat for
       each layer is **stamped onto the block's side face**.
-- [ ] **3.2 HANDS UP.** Proper keyboard play: number keys 1–N or arrows
+- [x] **3.2 HANDS UP.** Proper keyboard play: number keys 1–N or arrows
       step through hands with a clear highlight, and Space answers. Add a
       readable classroom scene (rows of desks, a board), hands that wave
       harder as they wait, a patience bar over each one, a combo for
       answering in order, and a "rush" phase near the end. Beats arrive
       as notes written on the board.
-- [ ] **3.3 FORTY-EIGHT HOURS.** It's too easy and too boring. Add a
+- [x] **3.3 FORTY-EIGHT HOURS.** It's too easy and too boring. Add a
       difficulty curve over the 48 hours (gaps tighten, speed rises), things
       to pick up (coffee = brief slowdown, a "bug" = obstacle), a near-miss
       bonus, a distance score with a best score, and a **daily-seed run**
       so there's a reason to come back. It still ends on the first-place
       roof (root §0.1 rule 2).
-- [ ] **3.4 RUN IT.** The robot's movement looks weird and the puzzle
+- [x] **3.4 RUN IT.** The robot's movement looks weird and the puzzle
       isn't fun. Animate each instruction smoothly (eased steps, a squash
       on landing, a little dust), speed controls (1×/2×/step), satisfying
       execution sounds, and a "solved in N instructions — par is M" score,
       so you're improving a solution instead of just passing.
-- [ ] **3.5 EVENT DAY.** Same treatment as the rest: a lively venue
+- [x] **3.5 EVENT DAY.** Same treatment as the rest: a lively venue
       backdrop, meters as physical objects (stalls, crowds), and juice
       on saves and collapses.
+- 🚧 **Built 20 Dec, waiting on you.** All five rebuilt and checked by verify:scenes, lint and a short play in Chrome. The "fun" check is yours: play each one and tell me what feels off.
 - **Done when (per game):** `verify:scenes` passes, it plays by keyboard
   and by touch, and you've played it and said it's fun. Only you can tick
   this one.

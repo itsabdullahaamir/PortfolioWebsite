@@ -115,3 +115,16 @@ earned.
   joiner (`▲ / E   ${line}`, previously `▲ / E  —  ${line}`) — had their
   em dashes removed on user instruction. No geometry or event logic
   changed; `npm run verify:scenes` still passes.
+
+## Step 3 (20 Dec): all five games rebuilt, supersedes the per-scene rows above where they conflict
+
+Briefs written here, coded by worker agents, reviewed here. Antigravity ran out of weekly quota mid-batch, so Copilot rebuilt THE STACK and RUN IT. HANDS UP, EVENT DAY and FORTY-EIGHT HOURS were coded by the next worker in the ladder (the logs collided, so which one isn't recorded). Every scene now sends a `score` in its `done` payload (the shell keeps the best per game) and draws it live.
+- **THE STACK:** fake-3D slabs (lit top, windowed front, shaded side), a sky that warms from ink to dusk haze as the tower rises, an eased camera, tumbling cut-off overhangs, a ripple ring on a perfect drop, and the beat label stamped on each block's face. Three perfects in a row arm a combo: the next perfect regrows the block by 8% of its original width.
+- **HANDS UP:** number keys pick the Nth raised hand left to right, and every raised hand carries its key tag and a patience bar. Hands wave harder the longer they wait. Answering oldest-first builds a multiplier. A RUSH phase starts at answer 9 of 12, and beats are chalked onto the board. `HAND_LIFE` 3.5 to 3.8, `SPAWN_LATE` 0.3 to 0.34 and `HANDS_LATE` 8 to 7 make up for the new number-key speed. The nearest-in-screen-space fairness fix is kept.
+- **EVENT DAY:** a night event hall (stage, string lights, a bobbing crowd), with the four meters as places in it whose state shows physically, plus a small readable gauge each. Saves (pulling a meter back from danger) get a burst and a hitstop; collapses get a heavy shake and the place going dark. Balance constants are unchanged. **Review fix:** the worker's `drawGaugeAndLabel` read a `rate` declared in a different loop, which crashed the first frame (`verify:scenes` caught it); now computed in place.
+- **FORTY-EIGHT HOURS:** gaps tighten and speed rises across the 48 hours, coffee pickups slow the world for ~2s, bugs cost a stumble, there's a near-miss bonus, and the course is a **daily seed** (YYYYMMDD, tagged "DAILY RUN dd/mm"). **The first-place finale is unchanged**, checked by grep against `FIRST_PLACE_LEAD`/`firstRoofY`.
+- **RUN IT:** eased STEP walks and HOP arcs with squash and dust, fall-into-gap on failure, 1x / 2x / STEP-through speed (keys 1, 2, S or Tab, plus on-canvas buttons), and per-level **par** from a BFS over STEP/HOP. Score is 100 per level, a bonus at par, minus 10 per instruction over par. Level one is still pre-filled and free, and the run budget and clock are kept.
+
+**Bundle:** the rebuilds took the main bundle from 192 to 204 KB gzipped, over the 200 KB budget, so `App.jsx` now lazy-loads `Floor.jsx` and `Play.jsx`. The main bundle is 166 KB, and the game code (~40 KB) loads only when a visitor opens a game route.
+
+Played briefly in real Chrome (each game starts, renders and responds to input); `verify:scenes` ALL PASSED; no colour literals or `shadowBlur` in any scene. **Not yet judged as fun by a human.**
