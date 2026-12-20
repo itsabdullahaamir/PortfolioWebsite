@@ -120,7 +120,7 @@ export const games = [
       { label: 'PRESIDENT', text: 'A year later, leading it for the 2026-27 tenure. Ran Executive Council hiring.' },
       { label: 'FCS EVENTS', text: 'Runs the semester calendar jointly with FAST Computing Society: an orientation, a guest-speaker session.' },
       { label: 'NASCON', text: 'CS Event Head for Speed Programming, moved up from C++ FaceOff when NaSCon was delayed.' },
-      { label: 'THE JOB', text: 'Problem sets and rules, briefing the volunteer panel, coordinating sponsors and judges.' },
+      { label: 'THE JOB', text: 'Briefing a sixteen-person volunteer panel, coordinating sponsors and judges, running the floor.' },
       { label: 'TEDX', text: 'Media and marketing for TEDxFASTIslamabad. HR Director for Isaar across every Islamabad chapter.' },
       { label: 'PROSPORTS', text: 'Two years moderating a Discord community. Guidelines, disputes, fan events, feedback into UX.' },
       { label: 'SUNDAS', text: 'Weeks of thalassemia volunteering: patient visits, blood drives, then interviews with the director.' },

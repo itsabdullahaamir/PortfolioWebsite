@@ -140,3 +140,30 @@ Verified: all panel bodies still 30–60 words, headers 2–5, subtitles ≤60
 characters, every `choices[].target` resolving; `npm run lint` clean
 (pre-existing warnings only, none in a touched file), `npm run build` clean at
 **180.92 KB gzipped JS** / 10.02 KB CSS, `npm run verify:scenes` ALL PASSED.
+
+## Correction, 1 Nov 2026 — the NaSCon problem-sets claim
+
+`profile.js`'s NaSCon `experience[]` entry said he **"set the problem sets and
+rules."** He did not: **the problem sets were set by the judges.** Reported
+directly by the site owner while a CV draft was being checked against this
+data, i.e. the false claim had already propagated off the site. The phrase is
+removed and the entry now opens on "Briefed a sixteen-person volunteer
+panel"; what he owned at NaSCon was the operations, not the problems.
+
+Fixed in the same change in `profile/master-profile.md` and
+`profile/master-resume.md`. **Do not reinstate it.** This is the third
+correction this one role has needed (see also the C++ FaceOff reassignment
+above), so treat any new NaSCon wording as needing a source.
+
+
+**6 Nov 2026 — the NaSCon problem-sets claim, third correction.** The 1 Nov
+pass fixed `profile.js` but left `games.js`'s `eventDay` beat `THE JOB`
+asserting *"Problem sets and rules, briefing the volunteer panel,
+coordinating sponsors and judges."* **He did not set the problem sets; the
+judges did.** The beat now reads *"Briefing a sixteen-person volunteer panel,
+coordinating sponsors and judges, running the floor."* This is the third time
+this single fact has had to be corrected, and each time the cause was the
+same: it lives in `episodes.js`, `profile.js` AND `games.js`, and a pass
+fixes the two it is looking at. **Grep for `problem set` before declaring
+this one done.** Beat count unchanged at 9; `npm run verify:scenes` still
+passes.

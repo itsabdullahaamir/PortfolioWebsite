@@ -186,7 +186,7 @@ export const profile = {
       org: "NaSCon, FAST-NUCES",
       timespan: "Feb 2026 to present",
       detail:
-        "Event Head for Speed Programming at Pakistan’s largest student-run computing competition, held 18 October 2026: 99 teams and 270 registered participants competing for a 150,000 rupee prize pool. Set the problem sets and rules, briefed a sixteen-person volunteer panel, coordinated sponsors and judges, and ran the floor through a network failure on the day. Originally appointed Event Head for C++ FaceOff in February 2026 and moved to Speed Programming, a larger event, in July when NaSCon was delayed.",
+        "Event Head for Speed Programming at Pakistan’s largest student-run computing competition, held 18 October 2026: 99 teams and 270 registered participants competing for a 150,000 rupee prize pool. Briefed a sixteen-person volunteer panel, coordinated sponsors and judges, and ran the floor through a network failure on the day. Originally appointed Event Head for C++ FaceOff in February 2026 and moved to Speed Programming, a larger event, in July when NaSCon was delayed.",
     },
     {
       role: 'Director of Human Resources',
