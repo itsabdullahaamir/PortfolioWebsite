@@ -8,6 +8,7 @@ import {
   text,
 } from '../draw.js';
 import { mix } from '../palette.js';
+import { drawSprite, loadSheets } from '../sprites.js';
 
 /**
  * THE STACK -- episode 1, EDUCATION.
@@ -20,15 +21,13 @@ import { mix } from '../palette.js';
  *
  * TUNING
  * - 300px foundation, 44px floors, 190px/s opening speed (+14 per floor).
- * - A 7px alignment window earns a perfect. Three perfects arm a combo:
- *   the next and later consecutive perfects restore 8% of foundation
- *   width, capped at 300px.
- * - Three complete misses end the run. The 34px minimum floor prevents
- *   a single rough landing from making the remaining timing impossible.
- * - A 75s run limit ends an inactive session. It does not gate resume
- *   content: the results shell still exposes every beat.
+ * - A 7px alignment window earns a perfect. The third consecutive perfect
+ *   grows the new floor by 15% of foundation width, capped at 300px.
+ * - Three complete misses end the run before all beats are revealed. After
+ *   that, endless play ends on a complete miss or at the 60-floor ceiling.
+ * - A 75s limit guarantees inactive runs terminate before endless mode.
  * - Score: 100 per placed floor; a perfect adds 50 plus 25 per prior
- *   consecutive perfect (capped at four); each combo perfect adds 200.
+ *   consecutive perfect (capped at four); each growth adds 200.
  *
  * The scene owns timing and drawing, never resume copy: only beat labels
  * are read here, while beat text stays in the DOM reveal card.
@@ -46,7 +45,8 @@ const RUN_LIMIT = 75;
 const CAMERA_EASE = 4.5;
 const SKY_BANDS = 22;
 const SKY_STEPS = 33;
-const COMBO_GROWTH = START_W * 0.08;
+const COMBO_GROWTH = START_W * 0.15;
+const MAX_TOWER_HEIGHT = 60;
 
 export function createStack(config) {
   const { beats = [], onDone = () => {} } = config;
@@ -56,6 +56,7 @@ export function createStack(config) {
   let moving = null;
   let debris = [];
   let ripples = [];
+  let popTexts = [];
   let skyline = [];
   let skyColors = [];
   let landed = 0;
@@ -67,6 +68,7 @@ export function createStack(config) {
   let cameraTargetY = 0;
   let flash = 0;
   let scoreFlash = 0;
+  let parallaxX = [0, 0, 0];
   let finished = false;
 
   const total = beats.length;
@@ -89,7 +91,8 @@ export function createStack(config) {
       900 + landed * 13,
     );
     moving.dir = fromRight ? -1 : 1;
-    moving.speed = BASE_SPEED + landed * SPEED_PER_FLOOR;
+    moving.speed = BASE_SPEED + Math.min(landed, 38) * SPEED_PER_FLOOR;
+    if (landed >= total) moving.speed += (landed - total) * 3;
   }
 
   let ctxWidth = 960;
@@ -113,24 +116,30 @@ export function createStack(config) {
     moving = null;
     ctx.emit('done', {
       outcome,
-      stat: `${landed} of ${total} placed`,
+      stat: landed >= total ? `${landed} floors stacked` : `${landed} of ${total} placed`,
       score,
     });
     onDone(outcome, score);
   }
 
   function createSkyline(ctx) {
-    const rand = rng(1177);
-    skyline = [];
-    for (let i = 0; i < 20; i += 1) {
-      const w = 42 + rand() * 86;
-      const h = 62 + rand() * 142;
-      const x = rand() * (ctx.W + 140) - 70;
-      const columns = Math.max(2, Math.floor(w / 17));
-      const rows = Math.max(3, Math.floor(h / 22));
-      const windows = Array.from({ length: columns * rows }, () => rand() > 0.48);
-      skyline.push({ x, w, h, columns, rows, windows, seed: i });
-    }
+    skyline = [0, 1, 2].map((layer) => {
+      const rand = rng(1177 + layer * 137);
+      const buildings = [];
+      let x = -180;
+      let i = 0;
+      while (x < ctx.W + 220) {
+        const w = (layer === 0 ? 70 : 48) + rand() * (layer === 0 ? 118 : 92);
+        const h = (layer === 0 ? 74 : 62) + rand() * (layer === 0 ? 130 : 176);
+        const columns = Math.max(2, Math.floor(w / (layer === 0 ? 20 : 16)));
+        const rows = Math.max(3, Math.floor(h / 22));
+        const windows = Array.from({ length: columns * rows }, () => rand() > 0.48);
+        buildings.push({ x, w, h, columns, rows, windows, seed: i, layer });
+        x += w * (0.55 + rand() * 0.28);
+        i += 1;
+      }
+      return buildings;
+    });
 
     skyColors = Array.from({ length: SKY_STEPS + 1 }, (_, i) => {
       const t = i / SKY_STEPS;
@@ -145,6 +154,7 @@ export function createStack(config) {
       moving = null;
       debris = [];
       ripples = [];
+      popTexts = [];
       landed = 0;
       misses = 0;
       streak = 0;
@@ -154,8 +164,10 @@ export function createStack(config) {
       cameraTargetY = 0;
       flash = 0;
       scoreFlash = 0;
+      parallaxX = [0, 0, 0];
       finished = false;
       createSkyline(ctx);
+      loadSheets();
       spawnBlock();
       ctx.emit('progress', { value: 0 });
     },
@@ -169,6 +181,18 @@ export function createStack(config) {
       cameraY = ctx.reducedMotion
         ? cameraTargetY
         : cameraY + (cameraTargetY - cameraY) * cameraBlend;
+      const pointer = ctx.input.pointer;
+      const pointerKnown = pointer.x >= 0 && pointer.y >= 0;
+      const idleDrift = ctx.reducedMotion ? 0 : Math.sin(elapsed * 0.16) * 0.45;
+      const pointerOffset = pointerKnown
+        ? clamp((pointer.x - ctx.W / 2) / (ctx.W / 2), -1, 1)
+        : idleDrift;
+      const parallaxTargets = ctx.reducedMotion
+        ? [0, 0, 0]
+        : [pointerOffset * 6, pointerOffset * 14, pointerOffset * 26];
+      for (let i = 0; i < parallaxX.length; i += 1) {
+        parallaxX[i] += (parallaxTargets[i] - parallaxX[i]) * (1 - Math.exp(-5 * dt));
+      }
 
       for (const piece of debris) {
         piece.vy += 920 * dt;
@@ -180,11 +204,13 @@ export function createStack(config) {
 
       for (const ripple of ripples) ripple.life -= dt;
       ripples = ripples.filter((ripple) => ripple.life > 0);
+      for (const popup of popTexts) popup.life -= dt;
+      popTexts = popTexts.filter((popup) => popup.life > 0);
 
       if (finished) return;
-      if (elapsed >= RUN_LIMIT) {
-        ctx.sound('fail');
-        finish(ctx, 'end');
+      if (elapsed >= RUN_LIMIT && landed < total) {
+        ctx.sound?.(landed >= total ? 'win' : 'fail');
+        finish(ctx, landed >= total ? 'win' : 'end');
         return;
       }
       if (!moving) return;
@@ -212,11 +238,15 @@ export function createStack(config) {
       if (overlap <= 0) {
         misses += 1;
         streak = 0;
-        ctx.sound('miss');
+        ctx.sound?.('miss');
         ctx.shake?.(6, 260);
         addFallingPiece(moving.x, blockTop, moving.w, dropSeed, moving.dir * 2.4);
+        if (landed >= total) {
+          finish(ctx, 'win');
+          return;
+        }
         if (misses >= FAIL_LIMIT) {
-          ctx.sound('fail');
+          ctx.sound?.('fail');
           finish(ctx, 'end');
           return;
         }
@@ -232,7 +262,7 @@ export function createStack(config) {
       }
 
       const isPerfect = Math.abs(moving.x - below.x) <= PERFECT_PX;
-      const combo = isPerfect && streak >= 3;
+      const combo = isPerfect && streak >= 2;
       let blockW = Math.max(MIN_W, overlap);
       let blockX = left;
 
@@ -262,7 +292,7 @@ export function createStack(config) {
 
       const screenTop = blockTop + cameraY;
       const edgeY = screenTop + BLOCK_H;
-      ctx.sound('land');
+      ctx.sound?.('land');
       ctx.shake?.(2, 120);
       ctx.burst?.({
         x: blockX + blockW / 2,
@@ -278,11 +308,18 @@ export function createStack(config) {
       });
 
       if (isPerfect) {
-        ctx.sound('perfect', streak);
+        ctx.sound?.('perfect', streak + 1);
         streak += 1;
-        ctx.hitstop?.(58);
+        ctx.hitstop?.(combo ? 120 : 58);
         if (!ctx.reducedMotion) {
-          ripples.push({ x: blockX, y: blockTop, w: blockW, life: 0.62, maxLife: 0.62 });
+          ripples.push({
+            x: blockX,
+            y: blockTop,
+            w: blockW,
+            life: combo ? 0.95 : 0.62,
+            maxLife: combo ? 0.95 : 0.62,
+            expandMax: combo ? 84 : 34,
+          });
         }
         ctx.burst?.({
           x: blockX + blockW / 2,
@@ -297,6 +334,14 @@ export function createStack(config) {
           size: 2.6,
         });
         if (combo) {
+          popTexts.push({
+            label: '+GROW',
+            x: blockX + blockW / 2,
+            y: blockTop - 8,
+            life: 1.05,
+            maxLife: 1.05,
+          });
+          ctx.shake?.(4, 190);
           ctx.burst?.({
             x: blockX + blockW / 2,
             y: screenTop,
@@ -317,8 +362,8 @@ export function createStack(config) {
       if (landed - 1 < total) ctx.emit('reveal', { index: landed - 1 });
       ctx.emit('progress', { value: clamp(landed / total, 0, 1) });
 
-      if (landed >= total) {
-        ctx.sound('win');
+      if (landed >= MAX_TOWER_HEIGHT) {
+        ctx.sound?.('win');
         finish(ctx, 'win');
         return;
       }
@@ -327,9 +372,10 @@ export function createStack(config) {
 
     draw(g, ctx) {
       const { W, H, palette } = ctx;
-      const rise = clamp(cameraTargetY / Math.max(1, total * BLOCK_H * 0.48), 0, 1);
+      const rise = clamp(cameraY / 1100, 0, 1);
       drawSky(g, W, H, skyColors, rise);
-      drawBackdrop(g, ctx, skyline, cameraY);
+      drawNightSky(g, ctx, cameraY);
+      drawBackdrop(g, ctx, skyline, cameraY, parallaxX);
 
       g.save();
       g.translate(0, cameraY);
@@ -343,12 +389,23 @@ export function createStack(config) {
       for (let i = 0; i < tower.length; i += 1) {
         const block = tower[i];
         const y = groundY - (i + 1) * BLOCK_H;
-        drawFloorBlock(g, palette, block, y, i, i === tower.length - 1 ? flash : 0);
+        if (y + cameraY < -BLOCK_H || y + cameraY > H) continue;
+        drawFloorBlock(
+          g,
+          palette,
+          block,
+          y,
+          i,
+          i === tower.length - 1 ? flash : 0,
+          false,
+          block.x,
+          i === tower.length - 1 && streak >= 2 ? 1 : 0,
+        );
       }
 
       for (const ripple of ripples) {
         const t = 1 - ripple.life / ripple.maxLife;
-        const expand = 3 + t * 34;
+        const expand = 3 + t * (ripple.expandMax || 34);
         g.save();
         g.globalAlpha = 1 - t;
         g.strokeStyle = rgba(palette.bone, 0.76);
@@ -381,7 +438,7 @@ export function createStack(config) {
 
       if (moving && !finished) {
         const y = groundY - (tower.length + 1) * BLOCK_H;
-        drawFloorBlock(g, palette, moving, y, tower.length, 0, true);
+        drawFloorBlock(g, palette, moving, y, tower.length, 0, true, moving.x, streak >= 2 ? 1 : 0);
         g.strokeStyle = rgba(palette.signal, 0.48);
         g.lineWidth = 1.25;
         g.setLineDash([6, 8]);
@@ -390,6 +447,16 @@ export function createStack(config) {
         g.lineTo(moving.x + moving.w / 2, groundY - tower.length * BLOCK_H);
         g.stroke();
         g.setLineDash([]);
+      }
+      for (const popup of popTexts) {
+        const alpha = clamp(popup.life / popup.maxLife, 0, 1);
+        text(g, popup.label, popup.x, popup.y - (1 - alpha) * 34, {
+          size: 20,
+          face: DISPLAY,
+          color: rgba(palette.bone, alpha),
+          align: 'center',
+          tracking: 1.2,
+        });
       }
       g.restore();
 
@@ -404,20 +471,39 @@ export function createStack(config) {
         color: rgba(palette.bone, 0.58),
         tracking: 0.7,
       });
-      text(g, `${landed} / ${total}`, W - 34, 43, {
+      text(g, landed >= total ? `FLOORS ${landed}` : `${landed} / ${total}`, W - 34, 43, {
         size: 20,
         face: DISPLAY,
         color: rgba(palette.bone, 0.88),
         align: 'right',
       });
-      const status = streak >= 3 ? `COMBO x${streak}` : `${FAIL_LIMIT - misses} misses left`;
-      text(g, status, W - 34, 65, {
+      text(g, `STREAK ${streak}`, W - 34, 65, {
         size: 12,
         face: BODY,
-        color: streak >= 3 ? palette.signal : rgba(palette.bone, 0.55),
+        color: streak >= 2 ? palette.signal : rgba(palette.bone, 0.55),
         align: 'right',
         tracking: 1,
       });
+      if (landed < total) {
+        text(g, `${FAIL_LIMIT - misses} MISSES LEFT`, W - 34, 82, {
+          size: 10,
+          face: BODY,
+          color: rgba(palette.bone, 0.45),
+          align: 'right',
+          tracking: 0.8,
+        });
+      }
+      if (landed >= total) {
+        g.fillStyle = rgba(palette.signal, 0.92);
+        g.fillRect(W / 2 - 54, 25, 108, 25);
+        text(g, 'ENDLESS', W / 2, 43, {
+          size: 13,
+          face: DISPLAY,
+          color: palette.bone,
+          align: 'center',
+          tracking: 1.5,
+        });
+      }
 
       grain(g, W, H, ctx.reducedMotion ? 0.025 : 0.04, ctx.reducedMotion, ctx.frame);
     },
@@ -436,7 +522,7 @@ function drawSky(g, w, h, colors, rise) {
   }
 }
 
-function drawFloorBlock(g, palette, block, y, index, flash = 0, ghost = false, drawX = block.x) {
+function drawFloorBlock(g, palette, block, y, index, flash = 0, ghost = false, drawX = block.x, glow = 0) {
   const x = drawX;
   const w = block.w;
   const depth = BLOCK_DEPTH;
@@ -450,6 +536,18 @@ function drawFloorBlock(g, palette, block, y, index, flash = 0, ghost = false, d
   g.closePath();
   g.fillStyle = ghost ? rgba(palette.shadow, 0.64) : mix(palette.shadow, palette.dusk, 0.3);
   g.fill();
+
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, BLOCK_H);
+  g.clip();
+  g.globalAlpha = ghost ? 0.28 : 0.46;
+  for (let py = y; py < y + BLOCK_H; py += 32) {
+    for (let px = x; px < x + w; px += 32) {
+      drawSprite(g, 'floorPlank', px, py, 2);
+    }
+  }
+  g.restore();
 
   g.beginPath();
   g.moveTo(x, y);
@@ -503,30 +601,95 @@ function drawFloorBlock(g, palette, block, y, index, flash = 0, ghost = false, d
   g.strokeStyle = ghost ? rgba(palette.bone, 0.32) : rgba(palette.bone, 0.38);
   g.lineWidth = 1;
   g.strokeRect(x, y, w, BLOCK_H);
+  if (glow > 0) {
+    g.strokeStyle = rgba(palette.bone, 0.42 + Math.sin(index + flash) * 0.12);
+    g.lineWidth = 2;
+    g.strokeRect(x - 2, y - 2, w + 4, BLOCK_H + 4);
+    g.strokeStyle = rgba(palette.bone, 0.2);
+    g.lineWidth = 1;
+    g.strokeRect(x - 5, y - 5, w + 10, BLOCK_H + 10);
+  }
   if (flash > 0) {
     g.fillStyle = rgba(palette.bone, 0.16 * flash);
     g.fillRect(x, y, w, BLOCK_H);
   }
 }
 
-function drawBackdrop(g, ctx, buildings, cameraY) {
+const STAR_TILE_H = 640;
+const STAR_RATE = 0.24;
+const STAR_TILES = new Map();
+
+function getStarTile(tileIndex, width) {
+  if (STAR_TILES.has(tileIndex)) return STAR_TILES.get(tileIndex);
+  const rand = rng(tileIndex + 8421);
+  const stars = Array.from({ length: 42 }, () => ({
+    x: 16 + rand() * (width - 32),
+    y: tileIndex * STAR_TILE_H + rand() * STAR_TILE_H,
+    size: rand() > 0.9 ? 3 : rand() > 0.55 ? 2 : 1,
+    phase: rand() * Math.PI * 2,
+  }));
+  STAR_TILES.set(tileIndex, stars);
+  return stars;
+}
+
+function drawNightSky(g, ctx, cameraY) {
+  const { W, H, palette } = ctx;
+  const offsetY = cameraY * STAR_RATE;
+  const firstTile = Math.floor(-offsetY / STAR_TILE_H) - 1;
+  const lastTile = Math.floor((H - offsetY) / STAR_TILE_H) + 1;
+
+  for (let tile = firstTile; tile <= lastTile; tile += 1) {
+    for (const star of getStarTile(tile, W)) {
+      const screenY = star.y + offsetY;
+      if (screenY < -4 || screenY > H + 4) continue;
+      const twinkle = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 1.8 + star.phase) * 0.12;
+      g.fillStyle = rgba(palette.bone, 0.46 + twinkle);
+      g.fillRect(star.x, screenY, star.size, star.size);
+    }
+  }
+
+  const moonY = H - 62 - 720 + cameraY * 0.32;
+  if (moonY < H + 80 && moonY > -80) {
+    const moonX = W * 0.79;
+    g.fillStyle = rgba(palette.bone, 0.88);
+    g.beginPath();
+    g.arc(moonX, moonY, 24, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = rgba(palette.dusk, 0.52);
+    g.fillRect(moonX - 10, moonY - 5, 7, 4);
+    g.fillRect(moonX + 5, moonY + 7, 5, 5);
+    g.fillRect(moonX - 2, moonY + 15, 3, 3);
+  }
+}
+
+function drawBackdrop(g, ctx, layers, cameraY, parallaxX) {
   const { H, palette } = ctx;
-  const ground = H - 62 + cameraY * 0.44;
-  for (const building of buildings) {
-    const y = ground - building.h;
-    g.fillStyle = rgba(palette.ink, 0.86);
-    g.fillRect(building.x, y, building.w, building.h);
-    for (let row = 0; row < building.rows; row += 1) {
-      for (let col = 0; col < building.columns; col += 1) {
-        const cell = row * building.columns + col;
-        if (!building.windows[cell]) continue;
-        const wx = building.x + 7 + col * 16;
-        const wy = y + 10 + row * 21;
-        if (wx + 5 < building.x + building.w && wy + 7 < ground) {
-          g.fillStyle = rgba(palette.bone, 0.28 + ((cell + building.seed) % 3) * 0.08);
-          g.fillRect(wx, wy, 5, 7);
+  const baseOffsets = [164, 112, 62];
+  const cameraRates = [0.16, 0.32, 0.52];
+  for (let layer = 0; layer < layers.length; layer += 1) {
+    const ground = H - baseOffsets[layer] + cameraY * cameraRates[layer];
+    for (const building of layers[layer]) {
+      const x = building.x + parallaxX[layer];
+      const y = ground - building.h;
+      const depthAlpha = [0.8, 0.9, 0.98][layer];
+      g.fillStyle = rgba(layer === 0 ? palette.dusk : palette.ink, depthAlpha);
+      g.fillRect(x, y, building.w, building.h + 8);
+      for (let row = 0; row < building.rows; row += 1) {
+        for (let col = 0; col < building.columns; col += 1) {
+          const cell = row * building.columns + col;
+          if (!building.windows[cell]) continue;
+          const wx = x + 7 + col * 16;
+          const wy = y + 10 + row * 21;
+          if (wx + 5 < x + building.w && wy + 7 < ground) {
+            g.fillStyle = rgba(palette.bone, 0.22 + ((cell + building.seed) % 3) * 0.07);
+            g.fillRect(wx, wy, 5, 7);
+          }
         }
       }
     }
   }
+
+  const hazeY = H - 74 + cameraY * 0.47;
+  g.fillStyle = rgba(palette.dusk, 0.18);
+  g.fillRect(parallaxX[2] - 30, hazeY, ctx.W + 60, 24);
 }

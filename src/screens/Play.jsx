@@ -11,6 +11,7 @@ import RevealObject from '../components/game/RevealObject.jsx';
 import JournalOverlay from '../components/game/JournalOverlay.jsx';
 import ResultsView from '../components/game/ResultsView.jsx';
 import { getMaterialMeta, useGameReducedMotion } from '../components/game/material.js';
+import SettingsButton from '../components/SettingsButton.jsx';
 
 /**
  * `/play/:id` -- the shared shell around every minigame.
@@ -30,8 +31,9 @@ import { getMaterialMeta, useGameReducedMotion } from '../components/game/materi
  *            surprise until play. Starting bumps `runKey` so a fresh
  *            engine mounts and the starting keypress never leaks in.
  *   playing  Full-viewport (`h-[100dvh] overflow-hidden`) canvas with a
- *            thin progress bar at the top and a Journal button tucked
- *            clear of the Now Playing badge at the top right. Revealed
+ *            thin progress bar at the top and a bottom-right control row
+ *            with Settings and Journal, clear of the canvas's top-right
+ *            HUD. Revealed
  *            beats queue one at a time as physical reveal cards that
  *            hold ~1.8s and fly into the Journal (static hold under
  *            reduced motion). Opening the Journal pauses the canvas in a
@@ -321,28 +323,30 @@ export default function Play() {
         <>
           <ProgressBar value={progress} />
 
-          {/* Offset below the fixed top-right Now Playing music badge */}
-          <motion.button
-            ref={journalBtnRef}
-            type="button"
-            onClick={openJournal}
-            aria-label={`Open journal (${journalCount} of ${game.beats.length} found)`}
-            initial={false}
-            animate={
-              reducedMotion || !journalBumping
-                ? { scale: 1 }
-                : { scale: 1.16 }
-            }
-            transition={{ duration: reducedMotion ? 0 : 0.16, ease: 'easeOut' }}
-            className={`fixed right-4 top-[5.75rem] z-20 flex items-center gap-2 border-2 px-3 py-1.5 shadow-[4px_4px_0_var(--ink)] sm:right-8 sm:top-[6.25rem] ${mat.className} ${mat.border}`}
-          >
-            <span className="font-body text-xs font-bold uppercase tracking-[0.16em]">Journal</span>
-            <span
-              className={`border-l pl-2 font-body text-xs font-bold tabular-nums ${mat.rule}`}
+          <div className="fixed bottom-4 right-4 z-30 flex items-center gap-2 print:hidden sm:bottom-6 sm:right-8">
+            <SettingsButton />
+            <motion.button
+              ref={journalBtnRef}
+              type="button"
+              onClick={openJournal}
+              aria-label={`Open journal (${journalCount} of ${game.beats.length} found)`}
+              initial={false}
+              animate={
+                reducedMotion || !journalBumping
+                  ? { scale: 1 }
+                  : { scale: 1.16 }
+              }
+              transition={{ duration: reducedMotion ? 0 : 0.16, ease: 'easeOut' }}
+              className={`flex items-center gap-2 border-2 px-3 py-1.5 shadow-[4px_4px_0_var(--ink)] ${mat.className} ${mat.border}`}
             >
-              {journalCount}/{game.beats.length}
-            </span>
-          </motion.button>
+              <span className="font-body text-xs font-bold uppercase tracking-[0.16em]">Journal</span>
+              <span
+                className={`border-l pl-2 font-body text-xs font-bold tabular-nums ${mat.rule}`}
+              >
+                {journalCount}/{game.beats.length}
+              </span>
+            </motion.button>
+          </div>
 
           {activeReveal && !journalOpen ? (
             <RevealObject

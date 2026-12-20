@@ -136,3 +136,14 @@ Rebuilt by Copilot in two rounds, reviewed and played here in real Chrome. The s
 ## Step 8 (20 Dec): the filing cabinet
 
 `overworld.js` takes an optional `config.caseFiles` (`[{ id, title }]`, from `src/data/caseFiles.js` via `Floor.jsx`) and, when it's non-empty, draws a pixel filing cabinet that opens a dialogue ending in Open it / Leave it. Open emits `casefile` with the id; the `onPrompt` kind is `'cabinet'`. `verify:floor` walks to it by arrow keys and checks for exactly one `casefile` event.
+
+## Round 2 (20 Dec): real pixel sprites and four redesigns, supersedes rows above where they conflict
+
+The owner played round 1 and rejected the code-drawn art ("SVG feel"). New shared files: **`sprites.js`** (loads the four Kenney CC0 sheets in `public/sprites/kenney/`; `drawSprite(g, name, ...)` for a named frame in `FRAMES`, `drawFrame(g, [sheet,col,row,w,h], ...)` for a scene-local tuple; smoothing off, skips silently until a sheet has loaded so `verify:scenes` still runs in Node) and **`iso.js`** (the isometric city atlas for RUN IT). Scenes define their own extra frames as local tuples rather than editing `FRAMES`, so parallel work never collides there. All coded by Copilot (Kiro was unavailable, the ladder fell through), reviewed and played here.
+- **Floor:** re-skinned with sprites, then sent back for a second pass (walls, night lighting, all five doors on the north wall). See the round-2 note below.
+- **THE STACK:** three-layer pointer parallax, a sky that stays coherent at any height, endless stacking after the record (ends on a complete miss or 60 floors), and three perfects in a row grow the block 15% (capped at the starting width).
+- **HANDS UP:** every hand carries a course badge (LA/PF/OOP/OS). Pick a hand (arrows or tap), then answer with its course (Q/W/E/R or the buttons); a wrong course costs patience. The first hand takes any key. Pixel classroom. **Review fix:** the key handler ignored Q/W/E/R whenever a button had focus, and after pressing START one always does, so the keyboard did nothing. It now only defers to text fields.
+- **EVENT DAY, complete redesign:** "run the floor". A top-down venue; incidents (network down, queue, dead mic, late judge, sponsor, snacks) pop up with countdown rings; walk there and hold to fix, or press V to send a volunteer. Crowd mood bar, a 09:00 to 21:00 clock. **Review fix:** same focused-button bug on V.
+- **RUN IT:** a 2.5D isometric city and Scratch-style blocks (STEP / HOP / REPEAT 2 under WHEN RUN CLICKED), drag or keys 1/2/3.
+- FORTY-EIGHT HOURS is unchanged and still code-drawn.
+`games.js` copy for the four changed games was proposed by the workers and applied by me; EVENT DAY's `why` was rewritten for the new mechanic. `verify:scenes` ALL PASSED, no colour literals, main bundle about 170 KB.

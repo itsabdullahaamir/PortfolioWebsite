@@ -19,7 +19,7 @@ import DesignGallery from './screens/DesignGallery.jsx';
 // the resume never downloads the canvas engine or the five scenes.
 const Floor = lazy(() => import('./screens/Floor.jsx'));
 const Play = lazy(() => import('./screens/Play.jsx'));
-const CaseFile = lazy(() => import('./screens/CaseFile.jsx'));
+const CaseFile = lazy(() => import('./screens/CaseFileStory.jsx'));
 const gameFallback = <main className="game-surface min-h-screen bg-ink" />;
 
 /**

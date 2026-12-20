@@ -221,13 +221,25 @@ const keyboardCases = [
     label: 'beside filing cabinet',
     kind: 'cabinet',
     code: 'Enter',
-    walk: [['ArrowLeft', 90], ['ArrowUp', 80], ['ArrowLeft', 5]],
+    walk: [['ArrowLeft', 90], ['ArrowUp', 80], ['ArrowRight', 20]],
   },
   {
     label: 'below door facing up',
     kind: 'door',
     code: 'Space',
     walk: [['ArrowLeft', 105], ['ArrowUp', 140]],
+  },
+  {
+    label: 'past the piano to door four',
+    kind: 'door',
+    code: 'Space',
+    walk: [['ArrowRight', 145], ['ArrowUp', 130], ['ArrowLeft', 18], ['ArrowUp', 1]],
+  },
+  {
+    label: 'around the stair landing to door five',
+    kind: 'door',
+    code: 'Space',
+    walk: [['ArrowDown', 10], ['ArrowRight', 165], ['ArrowUp', 142], ['ArrowRight', 34], ['ArrowUp', 1]],
   },
   {
     label: 'stairs from the room floor',
@@ -245,7 +257,7 @@ for (const testCase of keyboardCases) {
   for (const [code, frames] of testCase.walk) holdCode(keyboard, code, frames);
   const prompt = keyboard.ctx.prompt;
   if (prompt?.kind) keyboardPromptKinds.add(prompt.kind);
-  check(`held arrow keys focus ${testCase.label}`, prompt?.kind === testCase.kind);
+  check(`held arrow keys focus ${testCase.label}`, prompt?.kind === testCase.kind, JSON.stringify(prompt));
   const selectCount = keyboard.sounds.filter((sound) => sound.name === 'select').length;
   pressCode(keyboard, testCase.code);
   check(`mapped ${testCase.code} opens ${testCase.kind} dialogue`, keyboard.sounds.filter((sound) =>
@@ -330,12 +342,12 @@ check('reduced motion presents full dialogue and keeps choices usable', reduced.
 reduced.scene.dispose(reduced.ctx);
 
 const pointerRun = makeRun();
-pointerRun.input.click(240, 222);
+pointerRun.input.click(200, 448);
 tick(pointerRun);
 tick(pointerRun, 180);
 tap(pointerRun, 'action');
 tick(pointerRun, 20);
-pointerRun.input.click(180, 486);
+pointerRun.input.click(180, 510);
 tick(pointerRun);
 check('tap-to-walk opens the desk and pointer choice emits desk', pointerRun.events.filter((event) => event.name === 'desk').length === 1
   && pointerRun.sounds.some((sound) => sound.name === 'talk'));

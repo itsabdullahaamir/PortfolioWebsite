@@ -467,7 +467,7 @@ export default function PlainResume() {
             sticky) on mobile except for the nav, which pins on its own —
             see the `nav` element below and this file's doc comment. */}
         <aside className="contents lg:sticky lg:top-0 lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:gap-6">
-          <div className="order-1 flex flex-col gap-1">
+          <div className="hud-clear hud-clear-wide-reset order-1 flex flex-col gap-1">
             {profile.photo && !photoBroken ? (
               <img
                 src={`${import.meta.env.BASE_URL}${profile.photo}`}
@@ -523,7 +523,7 @@ export default function PlainResume() {
               entirely on desktop, so nothing shows there regardless. */}
           <nav
             aria-label="Sections"
-            className="dossier-chrome order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-paper px-6 pb-1.5 pt-2 lg:order-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
+            className="dossier-chrome hud-clear hud-clear-wide-reset order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-paper px-6 pb-1.5 pt-2 lg:order-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
           >
             {sectionViews.map((section) => {
               const isActive = section.id === activeSectionId;

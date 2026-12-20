@@ -46,7 +46,7 @@ export default function CaseFile() {
   return (
     <main className="night-surface min-h-screen bg-ink px-5 pb-16 text-bone sm:px-8">
       <div className="mx-auto w-full max-w-3xl">
-        <nav aria-label="Case file navigation" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-7">
+        <nav aria-label="Case file navigation" className="hud-clear flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-7">
           {caseLinks}
         </nav>
 

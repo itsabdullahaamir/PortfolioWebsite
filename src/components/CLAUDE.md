@@ -56,3 +56,9 @@ New folder used only by `../screens/Play.jsx`: `material.js` (per-material metad
 ## Step 8 (20 Dec)
 
 `PageTransition.jsx`'s `ROUTE_DEPTHS` and `EscapeBack.jsx`'s `parentOf()` learned `/case/:id` (depth 2; ESC goes back to the case file's episode).
+
+## Round 2 (20 Dec)
+
+- **`EscapeBack.jsx`: ESC now goes to the screen you came from** (owner's rule), not up a fixed hierarchy. It keeps an in-app trail of pathnames; ESC navigates to the previous non-game entry and trims the trail to it, flagging its own move so it isn't recorded as a new step. A game (`/play/:id`) always escapes to `/floor`, ESC never lands back inside a game, `/` still opens Settings, and `parentOf()` stays as the fallback for a deep link with no trail. Verified in Chrome: / > floor > plain > design, then ESC x3 gave plain, floor, /; a game escaped to the floor.
+- **HUD overlap:** `SettingsButton.jsx`/`BackgroundMusic.jsx` reserve their space via a `--hud-reserve` variable and `.hud-clear` utility used by screen top bars; on `/play/*` the fixed HUD row hides and `Play.jsx` carries the gear beside the journal button, so nothing sits on the game canvas. Copilot.
+- **New `casefile/` folder** (ColdOpen, SpellCheckDemo, Pipeline, Dossier, shared): the pieces of the scroll-driven case file, see `../screens/CLAUDE.md`. Built by a Claude design agent.

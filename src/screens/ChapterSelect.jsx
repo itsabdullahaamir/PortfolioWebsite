@@ -227,7 +227,7 @@ export default function ChapterSelect() {
         {/* Hero text, top-left over the art. `flex-1` absorbs the height
             difference between episodes so nothing below can move. */}
         <div className="flex-1">
-          <div className="max-w-[34rem]">
+          <div className="hud-clear max-w-[34rem]">
             <p className="font-body text-sm uppercase tracking-[0.24em] text-bone/55">
               Episode {selected.number}
             </p>

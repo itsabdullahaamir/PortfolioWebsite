@@ -175,3 +175,7 @@ passes.
 ## Step 8 (20 Dec): `caseFiles.js`, DRAFT awaiting the owner
 
 New file. Exports `caseFiles` and `getCaseFile(id)`, the content behind `/case/:id`. One entry so far, **PokaYoke**, written by Claude (not a worker, because it is honesty-sensitive) from `profile/competitions.md`. Fields: `code`, `title`, `tagline`, `result`, `meta[]`, `coldOpen[]` (the $81 trillion opening), `problem`, `diagram[]` (the six architecture nodes with `feeds` arrows and a `detail` each), `roles[]` (who did what, the documented split: Abdullah framing/plan/eval/SOPs/adversarial testing/pitch, Ibtasaam backend/agent/deploy, Rayyan UI and the name), `decisions[]`, and `changes[]`. **`changes` is deliberately empty**, because no source exists for "what I'd change" and it must come from the owner. **The measured commit count from `profile/` is deliberately NOT on the page:** that file is local-only for a reason, and the public page states roles, not a ledger. Do not upgrade any role line. CityMind and CHIP case files are still to come (TODO Step 8).
+
+## Round 2 (20 Dec): games.js mechanic copy
+
+`brief`/`howTo`/`controls`/`goal` rewritten for THE STACK (endless mode, growth), HANDS UP (course badges, Q W E R), EVENT DAY (redesigned; `verb` is now Coordination) and RUN IT (Scratch-style blocks). These describe the mechanic only. EVENT DAY's `why` was rewritten for the new game and traces to the NaSCon/event panels (the sixteen-person volunteer panel he briefed); no beats changed anywhere.

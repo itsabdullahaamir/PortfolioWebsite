@@ -139,6 +139,19 @@ a reason to retry.
   and by touch, and you've played it and said it's fun. Only you can tick
   this one.
 
+## Step 3b: Second playtest round (owner, 20 Dec): fixes in progress
+
+The owner played round 1. In flight now, workers per item, reviewed here:
+- [x] ESC goes back to the screen you came from; from a game it goes to the floor.
+- [ ] Settings gear + Now Playing badge stop covering screen content (floor header, the FORTY-EIGHT HOURS HUD).
+- [ ] Floor: real pixel sprites (Kenney CC0 packs) instead of code-drawn art, and a better bottom bar.
+- [ ] THE STACK: mouse-parallax background, background stays clean as the tower rises, endless mode after the record, 3 perfects in a row grow the block.
+- [ ] HANDS UP: keyboard no longer trivial (pick the hand AND the right course), pixel classroom.
+- [ ] EVENT DAY: complete redesign, "run the floor": walk to incidents, fix them, send volunteers.
+- [ ] RUN IT: 2.5D isometric city and Scratch-style drag-and-drop blocks.
+- [ ] PokaYoke case file rebuilt as a fun scroll-driven page (design agent).
+- [ ] **Still to do after this round:** the Episode Explorer and the episode pages need the same treatment (owner: "Episode Explorer improvement needed", "the case files for the levels are shite"); see Step 6. FORTY-EIGHT HOURS still uses code-drawn art.
+
 ## Step 4: Settings and music as a proper game menu  (⛔ 0.3)
 
 > *Your words, cleaned up:* "Add more free music, and move Settings and Music

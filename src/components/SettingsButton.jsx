@@ -2,12 +2,11 @@ import { useSettings } from '../context/SettingsContext.jsx';
 import { useSound } from '../lib/sound.js';
 
 /**
- * Top-right gear button that opens the site-wide Settings overlay
- * (`SettingsOverlay.jsx`). Rendered inside the same fixed top-right flex
- * row as the Now Playing badge in `BackgroundMusic.jsx` so the two
- * reflow side by side and never overlap as the badge expands/collapses.
- * Always visible across every route, including before music starts or
- * when the playlist is empty.
+ * Gear button that opens the site-wide Settings overlay
+ * (`SettingsOverlay.jsx`). Usually rendered in `BackgroundMusic.jsx`'s
+ * fixed top-right row; `/play/*` places it beside JOURNAL in the game
+ * controls instead. Always visible there, including before music starts
+ * or when the playlist is empty.
  */
 export default function SettingsButton() {
   const { settingsOpen, openSettings } = useSettings();

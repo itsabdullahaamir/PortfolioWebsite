@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useMusic } from '../context/MusicContext.jsx';
 import { playlist } from '../lib/musicPlaylist.js';
@@ -31,14 +32,14 @@ import SettingsButton from './SettingsButton.jsx';
  * navigation doesn't touch the `<audio>` element and the track simply
  * continues across screens rather than pausing and resuming.
  *
- * Renders the fixed top-right HUD row on every route containing the
- * Settings gear button (`SettingsButton.jsx`) immediately to the left of
- * the "Now Playing" badge so the two reflow side by side and never
- * overlap as the badge expands/collapses. The gear button always renders
- * even before music starts or when the playlist is empty; the `<audio>`
- * element and badge are omitted when the playlist is empty, same
- * graceful-degradation pattern as TITLE_ART_URL/cover-image placeholders
- * elsewhere in this app.
+ * Renders the fixed top-right HUD row with the Settings gear button
+ * (`SettingsButton.jsx`) immediately to the left of the "Now Playing"
+ * badge. On `/play/*`, the shell renders its own gear beside JOURNAL
+ * outside the scene's top-right HUD area; playback itself stays mounted
+ * here. The gear always renders on other routes, even before music starts
+ * or when the playlist is empty. The `<audio>` element and badge are
+ * omitted when the playlist is empty, the same graceful-degradation
+ * pattern as TITLE_ART_URL/cover-image placeholders elsewhere.
  *
  * Gated by the Settings `music` toggle (`SettingsOverlay.jsx`) —
  * independent of `sound`, which only covers short UI blips. Playback
@@ -85,6 +86,8 @@ const COLLAPSE_MS = 4500;
 export default function BackgroundMusic() {
   const { music, masterVolume, musicVolume } = useSettings();
   const { started, trackIndex, next } = useMusic();
+  const { pathname } = useLocation();
+  const inPlayRoute = pathname.startsWith('/play/');
   const shouldPlay = music && started && playlist.length > 0;
   const targetVolume = Math.min(1, Math.max(0, masterVolume * musicVolume));
   const prefersReducedMotion = useReducedMotion();
@@ -209,7 +212,13 @@ export default function BackgroundMusic() {
           onEnded={isPlaylist ? next : undefined}
         />
       ) : null}
-      <div className="fixed right-4 top-4 z-50 flex items-start gap-2 print:hidden sm:right-8 sm:top-6">
+      <div
+        className={
+          inPlayRoute
+            ? 'hidden'
+            : 'fixed right-4 top-4 z-50 flex items-start gap-2 print:hidden sm:right-8 sm:top-6'
+        }
+      >
         <SettingsButton />
         {track && music && isPlaying ? (
           <button

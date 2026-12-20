@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { caseFiles } from '../data/caseFiles.js';
@@ -69,6 +69,16 @@ export default function EscapeBack() {
   const navigate = useNavigate();
   const location = useLocation();
   const { settingsOpen, openSettings } = useSettings();
+  // The in-app trail of screens, so ESC goes to "the screen before it"
+  // (user's rule, 20 Dec). Stepping back onto the previous entry pops it.
+  const trail = useRef([]);
+  const escaping = useRef(false);
+  useEffect(() => {
+    // An ESC move already trimmed the trail; every other move is a new step.
+    if (escaping.current) { escaping.current = false; return; }
+    const t = trail.current;
+    if (t[t.length - 1] !== location.pathname) t.push(location.pathname);
+  }, [location.pathname]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -77,7 +87,19 @@ export default function EscapeBack() {
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       if (settingsOpen) return;
 
-      const parent = parentOf(location.pathname);
+      // A game always returns to the floor, where its door is. Anything
+      // else returns to the previous screen, never back into a game, and
+      // falls back to the hierarchy on a deep link with no trail.
+      const t = trail.current;
+      const prev = location.pathname === '/' ? null : location.pathname.startsWith('/play/')
+        ? '/floor'
+        : t.slice(0, -1).reverse().find((p) => !p.startsWith('/play/') && p !== location.pathname);
+      if (prev) {
+        const i = t.lastIndexOf(prev);
+        trail.current = i >= 0 ? t.slice(0, i + 1) : [...t, prev];
+        escaping.current = true;
+      }
+      const parent = prev || parentOf(location.pathname);
       if (parent) {
         event.preventDefault();
         navigate(parent);

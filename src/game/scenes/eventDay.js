@@ -1,477 +1,784 @@
-import {
-  BODY,
-  DISPLAY,
-  clamp,
-  figure,
-  grain,
-  halftone,
-  lerp,
-  litWindow,
-  rgba,
-  rng,
-  roughRect,
-  strokeRough,
-  text,
-  vignette,
-  withRim,
-} from '../draw.js';
-import { mix } from '../palette.js';
+import { BODY, DISPLAY, clamp, rgba, rng, text } from '../draw.js';
+import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
 
 /**
- * EVENT DAY -- episode 3, LEADERSHIP & COMMUNITY.
+ * EVENT DAY -- run the floor of a live event.
  *
- * Written against the contract in ./index.js; ./stack.js is the
- * reference implementation (factory returning { init, update, draw,
- * dispose }, beats as the only copy, reveal by index, drawing through
- * ../draw.js and ctx.palette only, honouring ctx.reducedMotion).
- *
- * THE MECHANIC
- * Four venue stations -- VOLUNTEERS (registration desk), SPONSORS
- * (exhibition stall), SCHEDULE (stage lectern & rundown board), and
- * THE ROOM (crowd floor zone) -- drain continuously, each at its own
- * coprime sine rhythm (17 / 23 / 13 / 29s), and you can work exactly
- * ONE at a time. That single constraint IS the game: you cannot hold
- * all four full, so running the night means deciding which station can
- * slip for the next few seconds.
- *
- * COLLAPSE IS FINAL (AND CONTENT IS NEVER GATED)
- * A meter reaching zero is DEAD: it stays at 0, stops draining, goes
- * physically dark with falling debris, and can no longer be selected or
- * worked. Digits 1-4, left/right arrows, and pointer hits all skip dead
- * stations, and selection auto-advances if the active station dies
- * under you. If every station dies, the run ends immediately and flushes
- * every not-yet-revealed beat in order first, so a total wipe still
- * delivers the entire episode. Reaching 75s with all four standing is
- * 'win'; anything else is 'end'.
- *
- * PRESENTATION -- A NIGHT VENUE IN WARM TAPE-AND-SHADOW
- * Rebuilt from abstract columns into a physical event hall at night:
- *   - Back wall in a warm shadow/paper/bone grade with a subtle dusk
- *     ceiling recess, overhead truss rigging, a recessed stage with a
- *     lit banner frame, draped festoon string lights rendered as small
- *     litWindow points, and a foreground crowd of silhouette heads that
- *     bob (and thin/slump as THE ROOM drops).
- *   - Each meter is a physical station in the room whose state shows up
- *     in the world: lamps dim, a registration queue grows, sponsor
- *     display tiles switch off, schedule slots go dark, and the crowd
- *     zone empties. The player figure glides between stations and
- *     physically works whichever one is held, throwing small rising
- *     sparks. A compact horizontal gauge with a 20% danger notch sits
- *     above every station so the numbers stay crisp to scan.
- *   - Static gradients (sky/wall/floor/spot cones/vignette band) are
- *     cached lazily on first draw and invalidated on init, avoiding
- *     per-frame gradient allocation. All scenery uses seeded rng().
- *
- * JUICE (via engine.js feel toolkit with optional chaining)
- *   - Working a meter: gentle rising sparks from the active station.
- *   - Save (pulling a station from below DANGER_AT = 0.20 back up to
- *     >= SAVE_CLEAR_AT = 0.32): `pickup`, upward bone burst, short
- *     55ms hitstop, subtle bump shake, and an in-world +250 pop.
- *   - Collapse (hitting 0): `fail`, heavy shake (9px / 320ms), falling
- *     signal/shadow/paper debris, and the station going dark.
- *   - End of day with all alive: `win`.
- *
- * SCORE (comparable across runs, non-negative integer in `done.score`)
- *   - Keeping stations alive above SCORE_THRESHOLD (0.20): +10 pts per
- *     meter-second (max ~3,000 across a 75s day with all four above 0.20).
- *   - Save bonus: +250 per rescue from the danger zone (< 0.20 -> >= 0.32).
- *   - Survival bonus: +500 per station still alive when the run ends
- *     (up to +2,000 for finishing with all four standing).
- *
- * THE TUNING (kept intact from the documented balance)
- *   DAY      75s
- *   START    0.80 x 4                        = 3.20 units on the board
- *   drain    0.0515 avg/sec/meter, x a 0.85 -> 1.35 ramp across the day
- *            (1.10 mean), x 4 meters, x 75s  = ~17.0 units lost
- *   refill   0.24/sec, one meter only, x 75s = 18.0 units gained
- *
- *   Because refill above 1.0 is wasted and switching costs attention,
- *   a good run ends with all four stations low rather than full --
- *   earning the outro line "Nothing here ran on a full tank."
- *
- *   Simulated policy table (60Hz step, final-death model, unchanged
- *   START_VALUE / REFILL / METER_SPECS bases):
- *     superhuman  4479 switches, 0.00s loss -> 3.06 / 4, 0 lost, win
- *     sharp         50 switches, 0.15s loss -> 1.56 / 4, 0 lost, win
- *     good          30 switches, 0.25s loss -> 1.26 / 4, 0 lost, win
- *     casual        19 switches, 0.40s loss -> 1.23 / 4, 2 lost (68s), end
- *     sloppy        13 switches, 0.60s loss -> 1.68 / 4, 2 lost (34s), end
- *     fixed rotation (never reading board)  -> 1.87 / 4, 2 lost (63s), end
- *
- *   Over one 75s day the fastest-draining meter changes hands 14 times
- *   (~every 5s), so a fixed rotation breaks down. Re-run the simulation
- *   before changing START_VALUE, REFILL, or METER_SPECS bases.
- *
- *   Scoring constants:
- *     SCORE_THRESHOLD = 0.20, SCORE_PER_METER_SEC = 10,
- *     SAVE_BONUS = 250, SURVIVAL_BONUS = 500,
- *     DANGER_AT = 0.20, SAVE_CLEAR_AT = 0.32 (hysteresis prevents
- *     oscillation spamming `pickup` right on the 20% line).
+ * The room is built from the Kenney Tiny Dungeon and Roguelike Indoor
+ * pixel sheets. Six stations can develop incidents; walk to one and hold
+ * action to fix it, or send an idle volunteer to cover a different one.
+ * The clock and reveal schedule are independent of player skill.
  */
 
 const DAY = 75;
-const REFILL = 0.24;
-const START_VALUE = 0.8;
-const CRITICAL_AT = 0.55; // below this, the lowest living meter wears --signal
-const DANGER_AT = 0.2; // entering below this arms a save
-const SAVE_CLEAR_AT = 0.32; // climbing back here triggers a save burst + bonus
+const PLAYER_SPEED = 168;
+const VOLUNTEER_SPEED = 92;
+const PLAYER_FIX_TIME = 0.72;
+const VOLUNTEER_FIX_TIME = 1.35;
+const REPAIR_RANGE = 38;
+const ACTOR_RADIUS = 6;
+const INCIDENT_LIFE = 8.6;
+const SCRIPTED_TIME = DAY * 0.48;
+const MOOD_DAMAGE = 16;
+const SAVE_POINTS = 100;
+const GRID = 16;
+const TILE_SCALE = 2;
 
-const SCORE_THRESHOLD = 0.2;
-const SCORE_PER_METER_SEC = 10;
-const SAVE_BONUS = 250;
-const SURVIVAL_BONUS = 500;
+const ONEBIT = {
+  people: ['onebit', 28, 4],
+  warning: ['onebit', 42, 21],
+  speaker: ['onebit', 38, 17],
+  clock: ['onebit', 36, 3],
+  coin: ['onebit', 32, 11],
+  food: ['onebit', 34, 17],
+};
 
-const WORK_PARTICLE_INTERVAL = 0.075;
-
-/**
- * Base drain in units/sec, plus each station's coprime sine rhythm:
- * `amp` is a fraction of base, `period` is in seconds, `phase` offsets
- * the wave so all four never peak together.
- */
-const METER_SPECS = [
-  { name: 'VOLUNTEERS', keyLabel: '1', kind: 'desk', base: 0.048, period: 17, amp: 0.55, phase: 0 },
-  { name: 'SPONSORS', keyLabel: '2', kind: 'stall', base: 0.043, period: 23, amp: 0.7, phase: 2.1 },
-  { name: 'SCHEDULE', keyLabel: '3', kind: 'stage', base: 0.058, period: 13, amp: 0.4, phase: 4.0 },
-  { name: 'THE ROOM', keyLabel: '4', kind: 'crowd', base: 0.057, period: 29, amp: 0.6, phase: 1.1 },
+const STATIONS = [
+  {
+    name: 'NETWORK DOWN',
+    kind: 'network',
+    icon: ONEBIT.warning,
+    stand: { x: 900, y: 370 },
+    bubble: { x: 842, y: 282 },
+    object: { x: 820, y: 304, w: 60, h: 56 },
+  },
+  {
+    name: 'QUEUE',
+    kind: 'registration',
+    icon: ONEBIT.people,
+    stand: { x: 190, y: 170 },
+    bubble: { x: 116, y: 96 },
+    object: { x: 82, y: 126, w: 68, h: 34 },
+  },
+  {
+    name: 'MIC DEAD',
+    kind: 'stage',
+    icon: ONEBIT.speaker,
+    stand: { x: 480, y: 164 },
+    bubble: { x: 480, y: 104 },
+    object: { x: 378, y: 78, w: 204, h: 54 },
+  },
+  {
+    name: 'JUDGE LATE',
+    kind: 'judges',
+    icon: ONEBIT.clock,
+    stand: { x: 704, y: 176 },
+    bubble: { x: 678, y: 104 },
+    object: { x: 618, y: 134, w: 68, h: 34 },
+  },
+  {
+    name: 'SPONSOR',
+    kind: 'sponsor',
+    icon: ONEBIT.coin,
+    stand: { x: 756, y: 180 },
+    bubble: { x: 850, y: 96 },
+    object: { x: 782, y: 122, w: 90, h: 44 },
+  },
+  {
+    name: 'SNACKS OUT',
+    kind: 'snacks',
+    icon: ONEBIT.food,
+    stand: { x: 480, y: 466 },
+    bubble: { x: 480, y: 366 },
+    object: { x: 444, y: 406, w: 72, h: 36 },
+  },
 ];
 
-const DIGIT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
+const TABLES = [
+  { x: 236, y: 224 }, { x: 380, y: 224 }, { x: 524, y: 224 }, { x: 668, y: 224 },
+  { x: 236, y: 308 }, { x: 380, y: 308 }, { x: 524, y: 308 }, { x: 668, y: 308 },
+];
+const TABLE_BLOCKERS = TABLES.map(({ x, y }) => ({ x, y, w: 66, h: 34 }));
+const OBSTACLES = [...STATIONS.map((station) => station.object), ...TABLE_BLOCKERS];
+const VOLUNTEER_HOME = [
+  { x: 158, y: 184 },
+  { x: 186, y: 192 },
+  { x: 214, y: 184 },
+];
+const VOLUNTEER_SPRITES = ['teacher', 'student2', 'student5'];
+const TEAM_SPRITES = ['student1', 'student3', 'student4', 'student6', 'student7', 'student2', 'student5'];
+const FLOOR_FRAMES = [
+  ['dungeon', 0, 4],
+  ['dungeon', 1, 4],
+];
+const STAGE_RUG = ['indoor', 16, 10, 3, 2];
+const SERVER_RACK = ['indoor', 14, 15, 1, 3];
+const SPONSOR_BOARD = ['indoor', 20, 12, 2, 1];
+
+function isControlTarget(target) {
+  return Boolean(target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea'));
+}
+
+function actorBlocked(x, y, radius = ACTOR_RADIUS) {
+  if (x - radius < 20 || x + radius > 940 || y - radius < 66 || y + radius > 524) return true;
+  return OBSTACLES.some((box) =>
+    x + radius > box.x && x - radius < box.x + box.w
+    && y + radius > box.y && y - radius < box.y + box.h,
+  );
+}
+
+function moveActor(actor, dx, dy) {
+  if (dx && !actorBlocked(actor.x + dx, actor.y)) actor.x += dx;
+  if (dy && !actorBlocked(actor.x, actor.y + dy)) actor.y += dy;
+}
+
+function nearestWalkableCell(x, y) {
+  const cols = 60;
+  const rows = 34;
+  const startCol = clamp(Math.floor(x / GRID), 0, cols - 1);
+  const startRow = clamp(Math.floor(y / GRID), 0, rows - 1);
+  for (let radius = 0; radius < 12; radius += 1) {
+    for (let row = startRow - radius; row <= startRow + radius; row += 1) {
+      for (let col = startCol - radius; col <= startCol + radius; col += 1) {
+        if (row < 0 || row >= rows || col < 0 || col >= cols) continue;
+        if (Math.abs(col - startCol) !== radius && Math.abs(row - startRow) !== radius) continue;
+        const px = col * GRID + GRID / 2;
+        const py = row * GRID + GRID / 2;
+        if (!actorBlocked(px, py)) return { col, row };
+      }
+    }
+  }
+  return null;
+}
+
+function findPath(from, to) {
+  const cols = 60;
+  const rows = 34;
+  const start = nearestWalkableCell(from.x, from.y);
+  const goal = nearestWalkableCell(to.x, to.y);
+  if (!start || !goal) return [];
+  const startIndex = start.row * cols + start.col;
+  const goalIndex = goal.row * cols + goal.col;
+  const parent = new Int32Array(cols * rows);
+  parent.fill(-2);
+  parent[startIndex] = -1;
+  const queue = new Int32Array(cols * rows);
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = startIndex;
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  while (head < tail && parent[goalIndex] === -2) {
+    const current = queue[head++];
+    const col = current % cols;
+    const row = Math.floor(current / cols);
+    for (const [dx, dy] of directions) {
+      const nextCol = col + dx;
+      const nextRow = row + dy;
+      if (nextCol < 0 || nextCol >= cols || nextRow < 0 || nextRow >= rows) continue;
+      const nextIndex = nextRow * cols + nextCol;
+      if (parent[nextIndex] !== -2) continue;
+      const px = nextCol * GRID + GRID / 2;
+      const py = nextRow * GRID + GRID / 2;
+      if (actorBlocked(px, py)) continue;
+      parent[nextIndex] = current;
+      queue[tail++] = nextIndex;
+    }
+  }
+
+  if (parent[goalIndex] === -2) return [];
+  const path = [];
+  for (let at = goalIndex; at !== startIndex; at = parent[at]) {
+    path.push({ x: (at % cols) * GRID + GRID / 2, y: Math.floor(at / cols) * GRID + GRID / 2 });
+  }
+  path.reverse();
+  return path;
+}
+
+function followPath(actor, path, dt, speed) {
+  while (path.length) {
+    const point = path[0];
+    const dx = point.x - actor.x;
+    const dy = point.y - actor.y;
+    const distance = Math.hypot(dx, dy);
+    const step = speed * dt;
+    if (distance <= step) {
+      moveActor(actor, dx, dy);
+      if (Math.hypot(point.x - actor.x, point.y - actor.y) < 1) path.shift();
+      else return false;
+    } else {
+      moveActor(actor, (dx / distance) * step, (dy / distance) * step);
+      return false;
+    }
+  }
+  return true;
+}
 
 export function createEventDay(config) {
   const { beats = [], onDone = () => {} } = config;
   const total = beats.length;
-
-  /** @type {{name:string,keyLabel:string,kind:string,value:number,dead:boolean,inDanger:boolean}[]} */
-  let meters = [];
-  let geo = null;
-  let fgCrowd = [];
-  let zoneCrowd = [];
-  let queueGuests = [];
-  let bunting = [];
-  let stringLights = [];
-  let backProps = [];
-  let pops = [];
-  let gradCache = null;
-
+  const milestones = beats.map((_, i) => ((i + 1) / (total + 1)) * DAY);
+  const random = rng(20261220);
+  let player;
+  let volunteers = [];
+  let incidents = [];
   let elapsed = 0;
-  let selected = 0;
-  let working = -1;
-  let deaths = 0;
+  let mood = 100;
+  let score = 0;
   let saves = 0;
-  let meterSecScore = 0;
-  let finalScore = null;
   let revealed = 0;
   let lastProgress = -1;
+  let nextSpawnAt = 1.8;
+  let spawnIndex = 0;
+  let incidentId = 0;
+  let networkMomentPlayed = false;
+  let networkFlash = 0;
+  let selectedVolunteer = -1;
+  let delegateRequested = false;
+  let walkPath = [];
+  let pointerIncidentId = -1;
+  let repairId = -1;
+  let repairProgress = 0;
+  let crowdCheer = 0;
+  let crowdSlump = 0;
   let finished = false;
-  let workParticleTimer = 0;
-  let playerX = 0;
   let keyHandler = null;
+  let statusPops = [];
+  const stationDarkUntil = STATIONS.map(() => 0);
+  const ordinaryOrder = [1, 2, 3, 4, 5, 2, 1, 4, 3, 5];
 
-  // Evenly spaced milestones so every beat lands before DAY expires.
-  const milestones = [];
-  for (let i = 0; i < total; i += 1) milestones.push((i + 1) / (total + 1));
+  function currentIncident(id) {
+    return incidents.find((incident) => incident.id === id);
+  }
 
-  function nextAlive(from, dir) {
-    const n = METER_SPECS.length;
-    for (let step = 1; step <= n; step += 1) {
-      const idx = (from + dir * step + n * step) % n;
-      if (!meters[idx].dead) return idx;
+  function incidentAt(x, y) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const incident of incidents) {
+      const station = STATIONS[incident.station];
+      const distance = Math.hypot(x - station.bubble.x, y - station.bubble.y);
+      const stationDistance = Math.hypot(x - station.stand.x, y - station.stand.y);
+      const hitDistance = Math.min(distance, stationDistance);
+      if (hitDistance <= 43 && hitDistance < bestDistance) {
+        best = incident;
+        bestDistance = hitDistance;
+      }
     }
-    return -1;
+    return best;
   }
 
-  function selectExact(index, ctx) {
-    if (index < 0 || index >= meters.length || meters[index].dead) return;
-    if (index === selected) return;
-    selected = index;
-    ctx.sound('navigate');
+  function nearestIncidentForPlayer() {
+    let nearest = null;
+    let distance = REPAIR_RANGE;
+    for (const incident of incidents) {
+      const station = STATIONS[incident.station];
+      const nextDistance = Math.hypot(player.x - station.stand.x, player.y - station.stand.y);
+      if (nextDistance <= distance) {
+        nearest = incident;
+        distance = nextDistance;
+      }
+    }
+    return nearest;
   }
 
-  function selectDirection(dir, ctx) {
-    const idx = nextAlive(selected, dir);
-    if (idx < 0 || idx === selected) return;
-    selected = idx;
-    ctx.sound('navigate');
+  function addIncident(stationIndex, lifetime = INCIDENT_LIFE) {
+    if (incidents.some((incident) => incident.station === stationIndex)) return null;
+    const incident = {
+      id: incidentId++,
+      station: stationIndex,
+      remaining: lifetime,
+      lifetime,
+      assignedVolunteer: -1,
+      urgent: false,
+    };
+    incidents.push(incident);
+    return incident;
   }
 
-  function drainRate(meter, spec, t) {
-    if (meter.dead) return 0;
-    const wave = 1 + spec.amp * Math.sin((t / spec.period) * Math.PI * 2 + spec.phase);
-    const ramp = 0.85 + 0.5 * clamp(t / DAY, 0, 1);
-    return spec.base * wave * ramp;
+  function chooseOpenStation(candidates) {
+    return candidates.find((index) => !incidents.some((incident) => incident.station === index));
   }
 
-  function currentScore() {
-    if (finalScore !== null) return finalScore;
-    return Math.max(0, Math.round(meterSecScore + saves * SAVE_BONUS));
+  function makePop(x, y, label, color, life = 1.1) {
+    statusPops.push({ x, y, label, color, life, maxLife: life });
   }
 
-  function addPop(x, y, label, colorKey, life = 1.0) {
-    pops.push({ x, y, label, colorKey, life, maxLife: life });
+  function returnVolunteer(volunteer) {
+    volunteer.status = 'returning';
+    volunteer.incidentId = -1;
+    volunteer.progress = 0;
+    volunteer.path = findPath(volunteer, volunteer.home);
+  }
+
+  function cancelVolunteerAssignments(incident) {
+    for (const volunteer of volunteers) {
+      if (volunteer.incidentId === incident.id) returnVolunteer(volunteer);
+    }
+    if (pointerIncidentId === incident.id) pointerIncidentId = -1;
+    if (repairId === incident.id) {
+      repairId = -1;
+      repairProgress = 0;
+    }
+  }
+
+  function completeIncident(incident, ctx, source) {
+    if (!currentIncident(incident.id)) return;
+    incidents = incidents.filter((candidate) => candidate.id !== incident.id);
+    cancelVolunteerAssignments(incident);
+    saves += 1;
+    const bonus = SAVE_POINTS + Math.round((incident.remaining / incident.lifetime) * 50);
+    score += bonus;
+    mood = Math.min(100, mood + 3);
+    crowdCheer = 1.45;
+    crowdSlump = 0;
+    const station = STATIONS[incident.station];
+    makePop(station.stand.x, station.stand.y - 22, `+SAVED ${bonus}`, 'bone', 1.15);
+    ctx.sound?.('pickup');
+    ctx.hitstop?.(70);
+    ctx.shake?.(2.2, 110);
+    ctx.burst?.({
+      x: station.stand.x,
+      y: station.stand.y - 20,
+      count: 20,
+      color: 'bone',
+      speed: 155,
+      spread: Math.PI * 2,
+      life: 0.65,
+      gravity: 260,
+      size: 3,
+    });
+    if (source === 'volunteer') {
+      const volunteer = volunteers.find((person) => person.incidentId === incident.id);
+      if (volunteer) returnVolunteer(volunteer);
+    }
+  }
+
+  function blowUp(incident, ctx) {
+    if (!currentIncident(incident.id)) return;
+    incidents = incidents.filter((candidate) => candidate.id !== incident.id);
+    cancelVolunteerAssignments(incident);
+    stationDarkUntil[incident.station] = elapsed + 6.2;
+    mood = Math.max(0, mood - MOOD_DAMAGE);
+    crowdSlump = 2.5;
+    crowdCheer = 0;
+    const station = STATIONS[incident.station];
+    makePop(station.stand.x, station.stand.y - 18, 'BLOW UP', 'signal', 1.25);
+    ctx.sound?.('fail');
+    ctx.shake?.(7, 280);
+    ctx.burst?.({
+      x: station.stand.x,
+      y: station.stand.y - 18,
+      count: 24,
+      color: 'signal',
+      speed: 125,
+      spread: Math.PI * 2,
+      life: 0.75,
+      gravity: 430,
+      size: 3,
+    });
+  }
+
+  function assignVolunteer(volunteer, incident, ctx) {
+    if (!volunteer || volunteer.status !== 'idle' || !incident || incident.assignedVolunteer >= 0) return false;
+    volunteer.status = 'moving';
+    volunteer.incidentId = incident.id;
+    volunteer.progress = 0;
+    volunteer.path = findPath(volunteer, STATIONS[incident.station].stand);
+    incident.assignedVolunteer = volunteer.id;
+    selectedVolunteer = -1;
+    ctx.sound?.('select');
+    return true;
+  }
+
+  function delegateMostUrgent(ctx) {
+    const candidateIncidents = incidents
+      .filter((incident) => incident.assignedVolunteer < 0)
+      .sort((a, b) => a.remaining - b.remaining);
+    if (!candidateIncidents.length) return;
+    const incident = candidateIncidents[0];
+    const station = STATIONS[incident.station];
+    const idle = volunteers
+      .filter((volunteer) => volunteer.status === 'idle')
+      .sort((a, b) =>
+        Math.hypot(a.x - station.stand.x, a.y - station.stand.y)
+        - Math.hypot(b.x - station.stand.x, b.y - station.stand.y),
+      );
+    if (idle.length) assignVolunteer(idle[0], incident, ctx);
+  }
+
+  function revealThrough(ctx, count) {
+    while (revealed < count && revealed < total) {
+      ctx.emit('reveal', { index: revealed });
+      revealed += 1;
+    }
   }
 
   function finish(ctx, outcome) {
     if (finished) return;
+    revealThrough(ctx, total);
     finished = true;
-    const alive = meters.filter((m) => !m.dead).length;
-    const score = Math.max(
-      0,
-      Math.round(meterSecScore + saves * SAVE_BONUS + alive * SURVIVAL_BONUS),
-    );
-    finalScore = score;
-    const stat = deaths
-      ? `${alive}/4 standing, ${saves} save${saves === 1 ? '' : 's'}, ${score} pts`
-      : `All 4 standing, ${saves} save${saves === 1 ? '' : 's'}, ${score} pts`;
-    ctx.emit('done', { outcome, stat, score });
-    onDone(outcome);
+    const finalOutcome = mood > 0 && outcome === 'win' ? 'win' : 'end';
+    const finalScore = Math.max(0, Math.round(score + mood * 10));
+    ctx.emit('done', { outcome: finalOutcome, stat: `${saves} saves`, score: finalScore });
+    onDone(finalOutcome);
   }
 
-  function layout(ctx) {
-    const { W, H } = ctx;
-    const cellW = W * 0.194; // ~186px at 960
-    const gap = W * 0.027; // ~26px at 960
-    const totalW = cellW * 4 + gap * 3;
-    const x0 = (W - totalW) / 2;
-    const floorY = H * 0.818; // ~442px
-    const labelY = floorY + H * 0.048; // ~468px
-    const gaugeY = H * 0.456; // ~246px (bar sits right above the physical object)
-    const barW = Math.round(cellW * 0.74);
-    const barH = 10;
-
-    const columns = METER_SPECS.map((spec, i) => {
-      const cellX = x0 + i * (cellW + gap);
-      const cx = cellX + cellW / 2;
-      // Offset where the player stands when working each station.
-      const workOffset = i === 0 ? 46 : i === 1 ? -46 : i === 2 ? -54 : -38;
-      return {
-        index: i,
-        cellX,
-        cellW,
-        cx,
-        barX: cx - barW / 2,
-        barY: gaugeY,
-        barW,
-        barH,
-        floorY,
-        labelY,
-        workX: cx + workOffset,
-        workY: floorY - 58,
-        hitTop: gaugeY - 38,
-        hitBottom: labelY + 14,
-        seed: 401 + i * 113,
-      };
-    });
-
-    return {
-      W,
-      H,
-      columns,
-      x0,
-      x1: x0 + totalW,
-      floorY,
-      labelY,
-      clockY: H * 0.068,
-      clockX0: W * 0.24,
-      clockX1: W * 0.76,
-      trussY: H * 0.15,
-      stageX: W * 0.265,
-      stageY: H * 0.205,
-      stageW: W * 0.47,
-      stageH: H * 0.165,
-      labelSize: Math.round(H * 0.024),
-    };
-  }
-
-  function buildScenery(ctx) {
-    const { W, H } = ctx;
-    const rand = rng(50807);
-
-    // Overhead draped string lights across the hall ceiling (two gentle
-    // catenary arcs). Each bulb renders as a small litWindow point.
-    stringLights = [];
-    const arcs = [
-      { xA: W * 0.02, xB: W * 0.51, yA: H * 0.145, yB: H * 0.155, sag: H * 0.072, count: 6 },
-      { xA: W * 0.49, xB: W * 0.98, yA: H * 0.155, yB: H * 0.142, sag: H * 0.068, count: 6 },
-    ];
-    for (const arc of arcs) {
-      for (let i = 1; i < arc.count; i += 1) {
-        const t = i / arc.count;
-        const x = lerp(arc.xA, arc.xB, t);
-        const y = lerp(arc.yA, arc.yB, t) + Math.sin(t * Math.PI) * arc.sag;
-        stringLights.push({
-          x,
-          y,
-          w: i % 2 === 0 ? 5 : 4,
-          h: i % 2 === 0 ? 6 : 5,
-          phase: rand() * Math.PI * 2,
-          base: 0.72 + rand() * 0.24,
-        });
+  function drawFloor(g, palette) {
+    g.fillStyle = palette.ink;
+    g.fillRect(0, 0, 960, 540);
+    for (let row = 2; row < 17; row += 1) {
+      for (let col = 0; col < 30; col += 1) {
+        const frame = FLOOR_FRAMES[(col + row) % FLOOR_FRAMES.length];
+        const x = col * 32;
+        const y = row * 32;
+        if (!drawFrame(g, frame, x, y, TILE_SCALE)) {
+          g.fillStyle = (col + row) % 2 ? rgba(palette.shadow, 0.58) : rgba(palette.dusk, 0.54);
+          g.fillRect(x, y, 32, 32);
+          g.fillStyle = rgba(palette.ink, 0.18);
+          g.fillRect(x, y, 32, 1);
+        }
       }
     }
-
-    // Paper/tape pennants hanging beneath the truss flanking the banner.
-    bunting = [];
-    for (let i = 0; i < 16; i += 1) {
-      const t = i / 15;
-      const x = W * 0.03 + t * W * 0.94;
-      if (x > geo.stageX - 18 && x < geo.stageX + geo.stageW + 18) continue;
-      bunting.push({
-        x,
-        y: geo.trussY + 12 + Math.sin(t * Math.PI * 2) * 4,
-        w: 16,
-        h: 14 + (i % 2) * 5,
-        tone: 0.28 + rand() * 0.34,
-        phase: rand() * Math.PI * 2,
-      });
+    g.fillStyle = rgba(palette.ink, 0.7);
+    g.fillRect(0, 0, 960, 68);
+    g.fillRect(0, 68, 20, 472);
+    g.fillRect(940, 68, 20, 472);
+    for (let x = 0; x < 960; x += 48) {
+      drawSprite(g, 'wallStone', x, 20, 3);
     }
-
-    // Quiet low hall props (stacked chairs / speaker crates) along the back wall.
-    backProps = [];
-    for (let i = 0; i < 8; i += 1) {
-      backProps.push({
-        x: W * 0.02 + (i / 7.5) * W * 0.9 + (rand() - 0.5) * 28,
-        w: 34 + rand() * 34,
-        h: 18 + rand() * 22,
-      });
+    for (let y = 56; y < 520; y += 48) {
+      drawSprite(g, 'wallStone', 0, y, 3);
+      drawSprite(g, 'wallStone', 912, y, 3);
     }
-
-    // Queue attendees for Station 0 (VOLUNTEERS registration desk).
-    queueGuests = [];
-    for (let i = 0; i < 5; i += 1) {
-      queueGuests.push({
-        dx: -48 - i * 16,
-        dy: i % 2 === 0 ? 0 : -2,
-        h: 50 + (rand() - 0.5) * 8,
-        phase: rand() * Math.PI * 2,
-        flip: false,
-      });
-    }
-
-    // Local crowd inside Station 3 (THE ROOM crowd zone).
-    zoneCrowd = [];
-    const zoneSlots = [
-      { dx: -52, dy: -6, h: 48 },
-      { dx: -26, dy: -1, h: 52 },
-      { dx: -4, dy: -8, h: 46 },
-      { dx: 18, dy: 0, h: 53 },
-      { dx: 38, dy: -5, h: 47 },
-      { dx: 54, dy: 2, h: 50 },
-      { dx: -38, dy: 3, h: 51 },
-    ];
-    for (const s of zoneSlots) {
-      zoneCrowd.push({
-        dx: s.dx + (rand() - 0.5) * 4,
-        dy: s.dy,
-        h: s.h + (rand() - 0.5) * 4,
-        phase: rand() * Math.PI * 2,
-        flip: s.dx > 0,
-      });
-    }
-
-    // Foreground silhouette heads/shoulders along the very bottom frame edge.
-    // Seated strictly below labelY so labels always read cleanly.
-    fgCrowd = [];
-    const count = 26;
-    for (let i = 0; i < count; i += 1) {
-      const far = i % 2 === 0;
-      const x = (i + 0.35 + rand() * 0.4) * (W / count);
-      fgCrowd.push({
-        x,
-        baseY: far ? H * 0.945 + rand() * H * 0.015 : H * 0.985 + rand() * H * 0.02,
-        r: far ? 11 + rand() * 3.5 : 14 + rand() * 4.5,
-        far,
-        phase: rand() * Math.PI * 2,
-        speed: 1.8 + rand() * 1.6,
-        keepRank: rand(), // higher ranks leave first when THE ROOM thins
-      });
-    }
-    fgCrowd.sort((a, b) => a.baseY - b.baseY);
+    g.fillStyle = rgba(palette.ink, 0.38);
+    g.fillRect(20, 68, 920, 456);
   }
 
-  function ensureGradients(g, ctx) {
-    const { W, H, palette } = ctx;
-    if (gradCache && gradCache.W === W && gradCache.H === H) return gradCache;
+  function drawPixelFallback(g, x, y, w, h, palette, tone = 'shadow') {
+    g.fillStyle = palette.ink;
+    g.fillRect(x, y, w, h);
+    g.fillStyle = palette[tone];
+    g.fillRect(x + 3, y + 3, w - 6, Math.max(4, h - 9));
+    g.fillStyle = rgba(palette.bone, 0.45);
+    g.fillRect(x + 5, y + 5, Math.max(3, w - 10), 2);
+    g.fillStyle = rgba(palette.ink, 0.6);
+    for (let px = x + 7; px < x + w - 5; px += 10) g.fillRect(px, y + h - 5, 3, 3);
+  }
 
-    // Warm tape-and-shadow hall grade: deep ink-dusk upper ceiling into
-    // warm shadow/paper hall air.
-    const wall = g.createLinearGradient(0, 0, 0, geo.floorY);
-    wall.addColorStop(0, mix(palette.ink, palette.dusk, 0.34));
-    wall.addColorStop(0.32, mix(palette.ink, palette.shadow, 0.52));
-    wall.addColorStop(0.76, mix(palette.shadow, palette.paper, 0.09));
-    wall.addColorStop(1, mix(palette.ink, palette.shadow, 0.65));
+  function drawFurniture(g, palette) {
+    // Stage riser, curtain strips and the backlit screen.
+    g.fillStyle = palette.shadow;
+    g.fillRect(358, 72, 244, 72);
+    g.fillStyle = rgba(palette.bone, 0.24);
+    g.fillRect(366, 76, 228, 3);
+    g.fillRect(366, 138, 228, 3);
+    g.fillStyle = palette.ink;
+    g.fillRect(380, 82, 200, 47);
+    if (!drawFrame(g, STAGE_RUG, 408, 87, 2)) {
+      drawPixelFallback(g, 406, 87, 148, 40, palette, 'dusk');
+    }
+    if (!drawSprite(g, 'pinboard', 440, 87, 2)) {
+      g.fillStyle = palette.bone;
+      g.fillRect(442, 91, 76, 26);
+    }
+    for (let x = 368; x < 592; x += 16) {
+      g.fillStyle = (x % 32) ? rgba(palette.signal, 0.62) : rgba(palette.bone, 0.7);
+      g.fillRect(x, 132, 8, 8);
+    }
 
-    const floor = g.createLinearGradient(0, geo.floorY, 0, H);
-    floor.addColorStop(0, mix(palette.shadow, palette.paper, 0.14));
-    floor.addColorStop(0.18, mix(palette.ink, palette.shadow, 0.42));
-    floor.addColorStop(1, palette.ink);
+    // Registration, judge and sponsor stations.
+    if (!drawSprite(g, 'counter', 82, 126, 2)) drawPixelFallback(g, 82, 126, 68, 34, palette);
+    if (!drawSprite(g, 'tableWide', 618, 134, 2)) drawPixelFallback(g, 618, 134, 68, 34, palette);
+    if (!drawFrame(g, SPONSOR_BOARD, 798, 103, 2)) drawPixelFallback(g, 798, 103, 64, 32, palette, 'dusk');
+    if (!drawSprite(g, 'tableWide', 794, 132, 2)) drawPixelFallback(g, 782, 122, 90, 44, palette);
 
-    // Stage banner ambient light spill on the back wall.
-    const bannerHalo = g.createRadialGradient(
-      W / 2,
-      geo.stageY + geo.stageH * 0.55,
-      geo.stageW * 0.08,
-      W / 2,
-      geo.stageY + geo.stageH * 0.55,
-      geo.stageW * 0.9,
+    // Network rack and snack counter.
+    if (!drawFrame(g, SERVER_RACK, 820, 288, 2)) drawPixelFallback(g, 820, 288, 32, 82, palette, 'dusk');
+    if (!drawSprite(g, 'cabinet', 852, 320, 2)) drawPixelFallback(g, 852, 320, 32, 32, palette);
+    if (!drawSprite(g, 'tableWide', 446, 406, 2)) drawPixelFallback(g, 444, 406, 72, 36, palette);
+    if (!drawFrame(g, ONEBIT.food, 472, 390, 2)) {
+      g.fillStyle = palette.bone;
+      g.fillRect(470, 393, 12, 10);
+    }
+
+    for (const [name, x, y] of [
+      ['plant', 36, 166], ['plant2', 896, 210], ['plant', 42, 446], ['plant2', 900, 458],
+    ]) {
+      if (!drawSprite(g, name, x, y, 2)) {
+        g.fillStyle = palette.shadow;
+        g.fillRect(x + 8, y + 18, 12, 10);
+        g.fillStyle = palette.bone;
+        g.fillRect(x + 4, y + 4, 8, 14);
+        g.fillRect(x + 14, y, 8, 15);
+      }
+    }
+  }
+
+  function drawStringLights(g, ctx) {
+    const { palette } = ctx;
+    g.fillStyle = rgba(palette.bone, 0.28);
+    g.fillRect(24, 48, 912, 2);
+    for (let i = 0; i < 29; i += 1) {
+      const x = 32 + i * 32;
+      const flicker = ctx.reducedMotion
+        ? 1
+        : networkFlash > 0 && Math.floor(ctx.time * 17 + i * 3) % 4 === 0
+          ? 0.18
+          : 0.62 + (Math.sin(ctx.time * 2 + i * 1.7) + 1) * 0.17;
+      g.fillStyle = rgba(palette.bone, 0.2 * flicker);
+      g.fillRect(x - 4, 46, 10, 10);
+      g.fillStyle = rgba(palette.paper, 0.86 * flicker);
+      g.fillRect(x - 2, 49, 5, 6);
+      g.fillStyle = rgba(palette.signal, 0.46 * flicker);
+      if (i % 5 === 2) g.fillRect(x - 1, 56, 3, 4);
+    }
+  }
+
+  function drawTeams(g, ctx) {
+    let index = 0;
+    for (const table of TABLES) {
+      for (let seat = 0; seat < 2; seat += 1) {
+        const phase = index * 1.73;
+        const bob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 2.4 + phase) * 2;
+        const reaction = ctx.reducedMotion ? 0 : crowdCheer > 0 ? -4 : crowdSlump > 0 ? 3 : 0;
+        const name = TEAM_SPRITES[index % TEAM_SPRITES.length];
+        const x = table.x + 5 + seat * 31;
+        const y = table.y - 20 + bob + reaction;
+        if (!drawSprite(g, name, x, y, 2, index % 2 === 1)) {
+          g.fillStyle = paletteColor(ctx.palette, index % 2 ? 'bone' : 'paper');
+          g.fillRect(x + 10, y + 4, 12, 11);
+          g.fillStyle = ctx.palette.ink;
+          g.fillRect(x + 8, y + 15, 16, 15);
+        }
+        index += 1;
+      }
+      if (!drawSprite(g, 'tableWide', table.x, table.y, 2)) {
+        drawPixelFallback(g, table.x, table.y, 66, 34, ctx.palette);
+      }
+    }
+  }
+
+  function paletteColor(palette, key) {
+    return palette[key];
+  }
+
+  function drawRoomLights(g, ctx) {
+    for (let i = 0; i < STATIONS.length; i += 1) {
+      const station = STATIONS[i];
+      const active = incidents.some((incident) => incident.station === i);
+      const dark = stationDarkUntil[i] > elapsed;
+      if (dark) continue;
+      const intensity = active ? 0.22 : 0.72;
+      const pulse = ctx.reducedMotion ? 1 : (Math.sin(ctx.time * (active ? 11 : 2) + i * 2.2) + 1) / 2;
+      const brightness = active ? intensity + pulse * 0.5 : intensity;
+      g.fillStyle = rgba(ctx.palette.bone, 0.13 * brightness);
+      g.fillRect(station.stand.x - 18, station.stand.y - 37, 36, 24);
+      g.fillStyle = rgba(active ? ctx.palette.signal : ctx.palette.paper, 0.25 + 0.6 * brightness);
+      g.fillRect(station.stand.x - 4, station.stand.y - 34, 8, 7);
+    }
+  }
+
+  function drawVolunteers(g, ctx) {
+    for (const volunteer of volunteers) {
+      const walking = volunteer.status === 'moving' || volunteer.status === 'returning';
+      const bob = !ctx.reducedMotion && walking ? Math.sin(ctx.time * 12 + volunteer.id) * 2 : 0;
+      if (selectedVolunteer === volunteer.id) {
+        g.fillStyle = rgba(ctx.palette.signal, 0.32);
+        g.fillRect(volunteer.x - 4, volunteer.y - 38, 40, 40);
+      }
+      if (!drawSprite(g, VOLUNTEER_SPRITES[volunteer.id], volunteer.x - 16, volunteer.y - 36 + bob, 2)) {
+        g.fillStyle = ctx.palette.bone;
+        g.fillRect(volunteer.x - 6, volunteer.y - 31 + bob, 13, 14);
+        g.fillStyle = ctx.palette.shadow;
+        g.fillRect(volunteer.x - 9, volunteer.y - 17 + bob, 20, 18);
+      }
+      text(g, `${volunteer.id + 1}`, volunteer.x + 1, volunteer.y - 39, {
+        size: 10, face: DISPLAY, color: ctx.palette.bone, align: 'center', baseline: 'middle',
+      });
+      if (volunteer.status === 'fixing' && volunteer.progress > 0) {
+        drawRing(g, volunteer.x + 1, volunteer.y - 34, 17, volunteer.progress / VOLUNTEER_FIX_TIME, ctx.palette.signal, 3);
+      }
+    }
+  }
+
+  function drawPlayer(g, ctx) {
+    const bob = !ctx.reducedMotion && player.walking ? Math.sin(ctx.time * 15) * 2 : 0;
+    g.fillStyle = rgba(ctx.palette.ink, 0.52);
+    g.fillRect(player.x - 13, player.y - 6, 26, 8);
+    if (!drawSprite(g, 'player', player.x - 16, player.y - 39 + bob, 2, player.facingLeft)) {
+      g.fillStyle = ctx.palette.paper;
+      g.fillRect(player.x - 7, player.y - 32 + bob, 14, 14);
+      g.fillStyle = ctx.palette.signal;
+      g.fillRect(player.x - 10, player.y - 18 + bob, 20, 15);
+      g.fillStyle = ctx.palette.ink;
+      g.fillRect(player.x - 8, player.y - 3, 6, 7);
+      g.fillRect(player.x + 3, player.y - 3, 6, 7);
+    }
+    if (repairProgress > 0) {
+      drawRing(g, player.x, player.y - 40, 19, repairProgress / PLAYER_FIX_TIME, ctx.palette.signal, 3);
+      text(g, 'HOLD', player.x, player.y - 62, {
+        size: 10, face: DISPLAY, color: ctx.palette.bone, align: 'center', baseline: 'middle',
+      });
+    }
+  }
+
+  function drawRing(g, x, y, radius, progress, color, width) {
+    g.beginPath();
+    g.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(progress, 0, 1));
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.stroke();
+  }
+
+  function drawIncident(g, ctx, incident) {
+    const station = STATIONS[incident.station];
+    const { x, y } = station.bubble;
+    const danger = incident.remaining < incident.lifetime * 0.28;
+    const pulse = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 12 + incident.id) * 2;
+    const bubbleY = y + pulse;
+    g.fillStyle = rgba(ctx.palette.ink, 0.94);
+    g.fillRect(x - 52, bubbleY - 30, 104, 60);
+    g.fillStyle = danger ? ctx.palette.signal : ctx.palette.bone;
+    g.fillRect(x - 52, bubbleY - 30, 104, 2);
+    g.fillRect(x - 52, bubbleY + 28, 104, 2);
+    g.fillRect(x - 52, bubbleY - 30, 2, 60);
+    g.fillRect(x + 50, bubbleY - 30, 2, 60);
+    g.fillStyle = rgba(ctx.palette.bone, 0.14);
+    g.fillRect(x - 23, bubbleY - 24, 46, 34);
+    const iconDrawn = drawFrame(g, station.icon, x - 16, bubbleY - 21, 2);
+    if (!iconDrawn) {
+      g.fillStyle = danger ? ctx.palette.signal : ctx.palette.bone;
+      g.fillRect(x - 5, bubbleY - 18, 10, 18);
+      g.fillRect(x - 10, bubbleY - 10, 20, 5);
+    }
+    g.beginPath();
+    g.arc(x, bubbleY - 4, 23, 0, Math.PI * 2);
+    g.strokeStyle = rgba(ctx.palette.shadow, 0.9);
+    g.lineWidth = 2;
+    g.stroke();
+    drawRing(g, x, bubbleY - 4, 23, incident.remaining / incident.lifetime, danger ? ctx.palette.signal : ctx.palette.bone, 2);
+    text(g, station.name, x, bubbleY + 21, {
+      size: 10, face: DISPLAY, color: ctx.palette.paper, align: 'center', baseline: 'middle', tracking: 0.4,
+    });
+    if (incident.assignedVolunteer >= 0) {
+      text(g, `V${incident.assignedVolunteer + 1}`, x + 42, bubbleY - 23, {
+        size: 9, face: DISPLAY, color: ctx.palette.signal, align: 'center', baseline: 'middle',
+      });
+    }
+  }
+
+  function drawHud(g, ctx) {
+    const minutes = Math.floor(clamp(elapsed / DAY, 0, 1) * 720);
+    const hour = 9 + Math.floor(minutes / 60);
+    const minute = minutes % 60;
+    const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    g.fillStyle = rgba(ctx.palette.ink, 0.95);
+    g.fillRect(0, 0, 960, 62);
+    g.fillStyle = rgba(ctx.palette.bone, 0.24);
+    g.fillRect(24, 60, 912, 2);
+    text(g, 'EVENT DAY', 28, 31, {
+      size: 20, face: DISPLAY, color: ctx.palette.bone, baseline: 'middle', tracking: 1.1,
+    });
+    text(g, clock, 932, 29, {
+      size: 20, face: DISPLAY, color: ctx.palette.paper, align: 'right', baseline: 'middle',
+    });
+    text(g, `SCORE ${score}`, 932, 49, {
+      size: 10, face: BODY, color: ctx.palette.bone, align: 'right', baseline: 'middle',
+    });
+
+    text(g, 'MOOD', 273, 20, {
+      size: 10, face: DISPLAY, color: ctx.palette.paper, align: 'right', baseline: 'middle', tracking: 0.6,
+    });
+    const x = 286;
+    const y = 12;
+    const width = 560;
+    const height = 14;
+    g.fillStyle = rgba(ctx.palette.shadow, 0.96);
+    g.fillRect(x, y, width, height);
+    g.fillStyle = mood > 35 ? ctx.palette.bone : ctx.palette.signal;
+    g.fillRect(x + 2, y + 2, Math.round((width - 4) * mood / 100), height - 4);
+    g.fillStyle = rgba(ctx.palette.ink, 0.65);
+    for (let i = 1; i < 10; i += 1) g.fillRect(x + (width / 10) * i, y, 2, height);
+    text(g, `V  SEND HELP  ·  ${saves} SAVED`, 286, 47, {
+      size: 10, face: BODY, color: ctx.palette.paper, baseline: 'middle',
+    });
+    text(g, '21:00', 870, 47, {
+      size: 10, face: BODY, color: ctx.palette.paper, align: 'right', baseline: 'middle',
+    });
+  }
+
+  function drawPops(g, ctx) {
+    for (const pop of statusPops) {
+      const alpha = clamp(pop.life / pop.maxLife, 0, 1);
+      text(g, pop.label, pop.x, pop.y, {
+        size: 14, face: DISPLAY, color: ctx.palette[pop.color], align: 'center', baseline: 'middle', alpha,
+      });
+    }
+  }
+
+  function revealSchedule(ctx) {
+    while (revealed < total && elapsed >= milestones[revealed]) {
+      ctx.emit('reveal', { index: revealed });
+      revealed += 1;
+    }
+  }
+
+  function requestPointerWalk(pointer, ctx) {
+    const clickedVolunteer = volunteers.find((volunteer) =>
+      Math.abs(pointer.x - volunteer.x) <= 23 && Math.abs(pointer.y - (volunteer.y - 20)) <= 25,
     );
-    bannerHalo.addColorStop(0, rgba(palette.bone, 0.22));
-    bannerHalo.addColorStop(0.45, rgba(palette.paper, 0.08));
-    bannerHalo.addColorStop(1, rgba(palette.ink, 0));
-
-    // Top HUD dark scrim so score/clock stay razor-readable over the rig.
-    const hudScrim = g.createLinearGradient(0, 0, 0, H * 0.15);
-    hudScrim.addColorStop(0, rgba(palette.ink, 0.88));
-    hudScrim.addColorStop(0.7, rgba(palette.ink, 0.42));
-    hudScrim.addColorStop(1, rgba(palette.ink, 0));
-
-    gradCache = { W, H, wall, floor, bannerHalo, hudScrim };
-    return gradCache;
+    if (clickedVolunteer) {
+      selectedVolunteer = clickedVolunteer.status === 'idle' ? clickedVolunteer.id : -1;
+      return;
+    }
+    const targetIncident = incidentAt(pointer.x, pointer.y);
+    if (targetIncident && selectedVolunteer >= 0) {
+      const volunteer = volunteers[selectedVolunteer];
+      if (assignVolunteer(volunteer, targetIncident, ctx)) return;
+    }
+    if (targetIncident) {
+      pointerIncidentId = targetIncident.id;
+      walkPath = findPath(player, STATIONS[targetIncident.station].stand);
+      return;
+    }
+    pointerIncidentId = -1;
+    selectedVolunteer = -1;
+    walkPath = findPath(player, { x: pointer.x, y: pointer.y });
   }
 
   return {
     init(ctx) {
-      meters = METER_SPECS.map((spec) => ({
-        name: spec.name,
-        keyLabel: spec.keyLabel,
-        kind: spec.kind,
-        value: START_VALUE,
-        dead: false,
-        inDanger: false,
-      }));
-      geo = layout(ctx);
-      gradCache = null;
-      pops = [];
+      loadSheets();
       elapsed = 0;
-      selected = 0;
-      working = -1;
-      deaths = 0;
+      mood = 100;
+      score = 0;
       saves = 0;
-      meterSecScore = 0;
-      finalScore = null;
       revealed = 0;
       lastProgress = -1;
+      nextSpawnAt = 1.8;
+      spawnIndex = 0;
+      incidentId = 0;
+      networkMomentPlayed = false;
+      networkFlash = 0;
+      selectedVolunteer = -1;
+      delegateRequested = false;
+      walkPath = [];
+      pointerIncidentId = -1;
+      repairId = -1;
+      repairProgress = 0;
+      crowdCheer = 0;
+      crowdSlump = 0;
       finished = false;
-      workParticleTimer = 0;
-      playerX = geo.columns[0].workX;
-
-      buildScenery(ctx);
-
+      statusPops = [];
+      incidents = [];
+      stationDarkUntil.fill(0);
+      player = { x: 480, y: 478, walking: false, facingLeft: false };
+      volunteers = VOLUNTEER_HOME.map((home, id) => ({
+        id,
+        x: home.x,
+        y: home.y,
+        home: { ...home },
+        status: 'idle',
+        incidentId: -1,
+        progress: 0,
+        path: [],
+      }));
       keyHandler = (event) => {
-        const index = DIGIT_CODES.indexOf(event.code);
-        if (index < 0) return;
-        const target = event.target;
-        if (
-          typeof HTMLElement !== 'undefined' &&
-          target instanceof HTMLElement &&
-          target.closest('button, a, input, select, textarea')
-        ) {
-          return;
-        }
+        if (event.code !== 'KeyV' || event.target?.closest?.('input, select, textarea')) return;
         event.preventDefault();
-        selectExact(index, ctx);
+        delegateRequested = true;
       };
       window.addEventListener('keydown', keyHandler);
-
       ctx.emit('progress', { value: 0 });
     },
 
@@ -481,1061 +788,179 @@ export function createEventDay(config) {
     },
 
     update(dt, ctx) {
-      // Update floating popups even during brief end frames.
-      for (const pop of pops) {
-        pop.life -= dt;
-        if (!ctx.reducedMotion) pop.y -= 26 * dt;
-      }
-      pops = pops.filter((p) => p.life > 0);
-
       if (finished) return;
-
       elapsed += dt;
+      networkFlash = Math.max(0, networkFlash - dt);
+      crowdCheer = Math.max(0, crowdCheer - dt);
+      crowdSlump = Math.max(0, crowdSlump - dt);
+      for (const pop of statusPops) {
+        pop.life -= dt;
+        if (!ctx.reducedMotion) pop.y -= 25 * dt;
+      }
+      statusPops = statusPops.filter((pop) => pop.life > 0);
+      revealSchedule(ctx);
 
-      if (ctx.input.pressed('left')) selectDirection(-1, ctx);
-      if (ctx.input.pressed('right')) selectDirection(1, ctx);
-
-      // Pointer hit on a living station beats keyboard selection.
-      working = -1;
-      const pointer = ctx.input.pointer;
-      const hit = pointer.down
-        ? geo.columns.findIndex(
-            (col, i) =>
-              !meters[i].dead &&
-              pointer.x >= col.cellX &&
-              pointer.x <= col.cellX + col.cellW &&
-              pointer.y >= col.hitTop &&
-              pointer.y <= col.hitBottom,
-          )
-        : -1;
-      if (hit >= 0) {
-        selectExact(hit, ctx);
-        working = hit;
-      } else if (ctx.input.held('action') && !meters[selected].dead) {
-        working = selected;
+      if (delegateRequested) {
+        delegateRequested = false;
+        delegateMostUrgent(ctx);
       }
 
-      // Smoothly move the organizer figure toward the selected station.
-      const targetCol = geo.columns[selected];
-      if (targetCol) {
-        playerX = ctx.reducedMotion
-          ? targetCol.workX
-          : lerp(playerX, targetCol.workX, clamp(dt * 12, 0, 1));
+      if (!networkMomentPlayed && elapsed >= SCRIPTED_TIME) {
+        networkMomentPlayed = true;
+        const secondary = chooseOpenStation([2, 3, 1, 4, 5]);
+        const outage = addIncident(0, INCIDENT_LIFE + 1.8);
+        if (secondary !== undefined) addIncident(secondary, INCIDENT_LIFE + 1.8);
+        if (outage) outage.urgent = true;
+        networkFlash = 1.5;
+        if (!ctx.reducedMotion) ctx.shake?.(4, 220);
+        ctx.sound?.('fail');
       }
 
-      // Rising particles while actively working a station.
-      if (working >= 0) {
-        workParticleTimer += dt;
-        if (workParticleTimer >= WORK_PARTICLE_INTERVAL) {
-          workParticleTimer -= WORK_PARTICLE_INTERVAL;
-          const col = geo.columns[working];
-          const tintKey = meters[working].value < DANGER_AT ? 'signal' : 'bone';
-          ctx.burst?.({
-            x: col.cx + Math.sin(elapsed * 29) * 18,
-            y: col.floorY - 46,
-            count: 2,
-            color: tintKey,
-            speed: 55,
-            spread: 0.9,
-            angle: -Math.PI / 2,
-            life: 0.55,
-            gravity: -65,
-            size: 2.2,
-          });
-        }
-      } else {
-        workParticleTimer = 0;
-      }
-
-      let anyDied = false;
-      for (let i = 0; i < meters.length; i += 1) {
-        const meter = meters[i];
-        if (meter.dead) continue;
-
-        const prev = meter.value;
-        let value = prev - drainRate(meter, METER_SPECS[i], elapsed) * dt;
-        if (i === working) value += REFILL * dt;
-
-        // Score accrues for every living meter kept above threshold.
-        if (prev > SCORE_THRESHOLD) {
-          meterSecScore += SCORE_PER_METER_SEC * dt;
-        }
-
-        if (value <= 0) {
-          value = 0;
-          meter.dead = true;
-          meter.inDanger = false;
-          deaths += 1;
-          anyDied = true;
-          const col = geo.columns[i];
-          ctx.sound('fail');
-          ctx.shake?.(9, 320);
-          ctx.burst?.({
-            x: col.cx,
-            y: col.floorY - 66,
-            count: 22,
-            color: 'signal',
-            speed: 140,
-            spread: Math.PI * 0.85,
-            angle: Math.PI / 2,
-            life: 0.85,
-            gravity: 620,
-            size: 3.5,
-          });
-          ctx.burst?.({
-            x: col.cx,
-            y: col.floorY - 82,
-            count: 14,
-            color: 'paper',
-            speed: 110,
-            spread: Math.PI * 1.1,
-            angle: Math.PI / 2,
-            life: 0.95,
-            gravity: 480,
-            size: 2.5,
-          });
-          addPop(col.cx, col.barY - 12, 'OUT', 'signal', 1.1);
-        } else {
-          value = clamp(value, 0, 1);
-          if (value < DANGER_AT) {
-            meter.inDanger = true;
-          } else if (meter.inDanger && value >= SAVE_CLEAR_AT) {
-            meter.inDanger = false;
-            saves += 1;
-            const col = geo.columns[i];
-            ctx.sound('pickup');
-            ctx.hitstop?.(55);
-            ctx.shake?.(2.5, 110);
-            ctx.burst?.({
-              x: col.cx,
-              y: col.barY + 4,
-              count: 16,
-              color: 'bone',
-              speed: 165,
-              spread: Math.PI * 1.1,
-              angle: -Math.PI / 2,
-              life: 0.6,
-              gravity: 340,
-              size: 3,
-            });
-            addPop(col.cx, col.barY - 14, `SAVED +${SAVE_BONUS}`, 'bone', 1.0);
+      if (elapsed >= nextSpawnAt && elapsed < DAY - INCIDENT_LIFE) {
+        const start = spawnIndex % ordinaryOrder.length;
+        let stationIndex;
+        for (let offset = 0; offset < ordinaryOrder.length; offset += 1) {
+          const candidate = ordinaryOrder[(start + offset) % ordinaryOrder.length];
+          if (!incidents.some((incident) => incident.station === candidate)) {
+            stationIndex = candidate;
+            spawnIndex = (start + offset + 1) % ordinaryOrder.length;
+            break;
           }
         }
-        meter.value = value;
-      }
-
-      // Auto-advance selection off a dead station.
-      if (meters[selected].dead) {
-        const idx = nextAlive(selected, 1);
-        if (idx >= 0) selected = idx;
-      }
-
-      // Total wipe: flush remaining beats in order before ending.
-      if (!finished && meters.every((m) => m.dead)) {
-        while (revealed < total) {
-          ctx.emit('reveal', { index: revealed });
-          revealed += 1;
+        if (stationIndex !== undefined && incidents.length < 3) {
+          addIncident(stationIndex);
+          nextSpawnAt = elapsed + 4.7 + random() * 1.4;
+        } else {
+          nextSpawnAt = elapsed + 0.7;
         }
+      }
+
+      const pointer = ctx.input.pointer;
+      if (pointer.pressed) requestPointerWalk(pointer, ctx);
+      if (!pointer.down) pointerIncidentId = -1;
+
+      const input = ctx.input;
+      const ax = input.axisX();
+      const ay = input.axisY();
+      player.walking = false;
+      if (ax || ay) {
+        pointerIncidentId = -1;
+        walkPath = [];
+        const length = Math.hypot(ax, ay) || 1;
+        const dx = (ax / length) * PLAYER_SPEED * dt;
+        const dy = (ay / length) * PLAYER_SPEED * dt;
+        if (dx) player.facingLeft = dx < 0;
+        moveActor(player, dx, dy);
+        player.walking = true;
+      } else if (walkPath.length) {
+        const beforeX = player.x;
+        const beforeY = player.y;
+        const arrived = followPath(player, walkPath, dt, PLAYER_SPEED);
+        player.walking = Math.hypot(player.x - beforeX, player.y - beforeY) > 0;
+        if (player.x !== beforeX) player.facingLeft = player.x < beforeX;
+        if (arrived) walkPath = [];
+      }
+
+      const expired = [];
+      for (const incident of incidents) {
+        incident.remaining -= dt;
+        if (incident.remaining <= 0) expired.push(incident);
+      }
+      for (const incident of expired) blowUp(incident, ctx);
+      if (mood <= 0) {
         finish(ctx, 'end');
         return;
       }
 
-      // Time-based beat reveals across the day.
-      const day = clamp(elapsed / DAY, 0, 1);
-      while (revealed < total && day >= milestones[revealed]) {
-        ctx.emit('reveal', { index: revealed });
-        revealed += 1;
-        ctx.sound('select');
+      for (const volunteer of volunteers) {
+        if (volunteer.status === 'moving') {
+          const incident = currentIncident(volunteer.incidentId);
+          if (!incident) {
+            returnVolunteer(volunteer);
+            continue;
+          }
+          const arrived = followPath(volunteer, volunteer.path, dt, VOLUNTEER_SPEED);
+          if (arrived) {
+            volunteer.status = 'fixing';
+            volunteer.progress = 0;
+          }
+        } else if (volunteer.status === 'fixing') {
+          const incident = currentIncident(volunteer.incidentId);
+          if (!incident) {
+            returnVolunteer(volunteer);
+            continue;
+          }
+          volunteer.progress += dt;
+          if (volunteer.progress >= VOLUNTEER_FIX_TIME) completeIncident(incident, ctx, 'volunteer');
+        } else if (volunteer.status === 'returning') {
+          if (followPath(volunteer, volunteer.path, dt, VOLUNTEER_SPEED)) volunteer.status = 'idle';
+        }
       }
 
-      if (day - lastProgress >= 0.01 || day >= 1) {
-        ctx.emit('progress', { value: day });
-        lastProgress = day;
+      let repairTarget = null;
+      if (pointer.down && pointerIncidentId >= 0) repairTarget = currentIncident(pointerIncidentId);
+      else if (!pointer.down && input.held('action')) repairTarget = nearestIncidentForPlayer();
+      if (
+        repairTarget
+        && Math.hypot(player.x - STATIONS[repairTarget.station].stand.x, player.y - STATIONS[repairTarget.station].stand.y) <= REPAIR_RANGE
+      ) {
+        if (repairId !== repairTarget.id) {
+          repairId = repairTarget.id;
+          repairProgress = 0;
+        }
+        repairProgress += dt;
+        if (repairProgress >= PLAYER_FIX_TIME) completeIncident(repairTarget, ctx, 'player');
+      } else {
+        repairId = -1;
+        repairProgress = 0;
       }
 
+      if (mood <= 0) {
+        finish(ctx, 'end');
+        return;
+      }
+      const progress = clamp(elapsed / DAY, 0, 1);
+      if (progress - lastProgress >= 0.01 || progress >= 1) {
+        ctx.emit('progress', { value: progress });
+        lastProgress = progress;
+      }
       if (elapsed >= DAY) {
-        const allAlive = meters.every((m) => !m.dead && m.value > 0);
-        if (allAlive) ctx.sound('win');
-        else if (!anyDied) ctx.sound('select');
-        finish(ctx, allAlive ? 'win' : 'end');
+        ctx.sound?.('win');
+        finish(ctx, 'win');
       }
     },
 
     draw(g, ctx) {
-      const { W, H, palette } = ctx;
-      const grads = ensureGradients(g, ctx);
+      const { palette } = ctx;
+      g.save();
+      g.imageSmoothingEnabled = false;
+      drawFloor(g, palette);
+      drawFurniture(g, palette);
+      drawStringLights(g, ctx);
+      drawTeams(g, ctx);
+      drawRoomLights(g, ctx);
 
-      // Base room brightness dims subtly if stations die, staying legible.
-      const aliveSum = meters.reduce((s, m) => s + (m.dead ? 0 : m.value), 0) / meters.length;
-      const roomPower = 0.25 + 0.75 * clamp(aliveSum * 1.15, 0, 1);
-
-      // Lowest living meter below CRITICAL_AT gets --signal.
-      let criticalIndex = -1;
-      let lowest = CRITICAL_AT;
-      for (let i = 0; i < meters.length; i += 1) {
-        if (!meters[i].dead && meters[i].value < lowest) {
-          lowest = meters[i].value;
-          criticalIndex = i;
-        }
+      for (let i = 0; i < STATIONS.length; i += 1) {
+        if (stationDarkUntil[i] <= elapsed) continue;
+        const object = STATIONS[i].object;
+        g.fillStyle = rgba(palette.ink, 0.76);
+        g.fillRect(object.x - 8, object.y - 8, object.w + 16, object.h + 16);
+        g.fillStyle = rgba(palette.shadow, 0.36);
+        g.fillRect(object.x, object.y, object.w, object.h);
       }
 
-      const pulse = ctx.reducedMotion ? 0.5 : Math.sin(ctx.time * 6.5) * 0.5 + 0.5;
-      const dangerPulse = ctx.reducedMotion ? 0.7 : Math.sin(ctx.time * 13) * 0.5 + 0.5;
+      drawVolunteers(g, ctx);
+      drawPlayer(g, ctx);
+      for (const incident of incidents) drawIncident(g, ctx, incident);
+      drawPops(g, ctx);
+      drawHud(g, ctx);
 
-      drawVenue(g, ctx, geo, grads, {
-        stringLights,
-        bunting,
-        backProps,
-        roomPower,
-        pulse,
-      });
-
-      // Floor baseline highlight tape.
-      g.fillStyle = rgba(palette.bone, 0.14);
-      g.fillRect(0, geo.floorY, W, 1.5);
-
-      // Station art + gauges.
-      for (let i = 0; i < meters.length; i += 1) {
-        const col = geo.columns[i];
-        const meter = meters[i];
-        drawStation(g, ctx, col, meter, {
-          working: i === working,
-          selected: i === selected,
-          critical: i === criticalIndex,
-          pulse: meter.value < DANGER_AT ? dangerPulse : pulse,
-          queueGuests,
-          zoneCrowd,
-        });
+      if (networkFlash > 0 && !ctx.reducedMotion) {
+        const strength = clamp(networkFlash / 1.5, 0, 1);
+        g.fillStyle = rgba(palette.bone, 0.12 * strength);
+        g.fillRect(20, 68, 920, 456);
       }
-
-      // Draw the organizer figure (the player) right in the venue.
-      if (!meters[selected]?.dead) {
-        drawPlayer(g, ctx, geo, playerX, working >= 0, pulse);
-      }
-
-      // Station labels sit on a crisp dark tape strip below the floor line
-      // so foreground crowd heads never overlap them.
-      g.fillStyle = rgba(palette.ink, 0.88);
-      g.fillRect(0, geo.floorY + 2, W, 42);
-      g.fillStyle = rgba(palette.paper, 0.1);
-      g.fillRect(0, geo.floorY + 43, W, 1);
-
-      for (let i = 0; i < meters.length; i += 1) {
-        const col = geo.columns[i];
-        const meter = meters[i];
-        drawGaugeAndLabel(g, ctx, col, meter, {
-          working: i === working,
-          selected: i === selected,
-          critical: i === criticalIndex,
-          rate: drainRate(meter, METER_SPECS[i], elapsed),
-          pulse: meter.value < DANGER_AT ? dangerPulse : pulse,
-          labelSize: geo.labelSize,
-        });
-      }
-
-      // Foreground crowd silhouettes along the bottom edge, reacting to THE ROOM.
-      drawForegroundCrowd(g, ctx, fgCrowd, meters[3] ? meters[3].value : 1, meters[3]?.dead);
-
-      // Floating feedback popups (SAVED +250, OUT).
-      for (const pop of pops) {
-        const a = clamp(pop.life / pop.maxLife, 0, 1);
-        text(g, pop.label, pop.x, pop.y, {
-          size: 13,
-          face: DISPLAY,
-          color: palette[pop.colorKey] || palette.bone,
-          align: 'center',
-          tracking: 1.4,
-          alpha: a,
-        });
-      }
-
-      // Top HUD scrim + clock + alive count + live score.
-      drawHud(g, ctx, geo, grads, elapsed, milestones, meters, saves, currentScore());
-
-      vignette(g, W, H, palette, 0.42);
-      grain(g, W, H, ctx.reducedMotion ? 0.025 : 0.035, ctx.reducedMotion, ctx.frame);
+      g.restore();
     },
   };
-}
-
-/* -- Helpers --------------------------------------------------------- */
-
-function withAlpha(g, a, fn) {
-  if (a <= 0) return;
-  g.save();
-  g.globalAlpha *= clamp(a, 0, 1);
-  fn();
-  g.restore();
-}
-
-/* -- Venue Backdrop -------------------------------------------------- */
-
-function drawVenue(g, ctx, geo, grads, state) {
-  const { W, H, palette } = ctx;
-  const { stringLights, bunting, backProps, roomPower } = state;
-
-  // Wall & floor cached gradients.
-  g.fillStyle = grads.wall;
-  g.fillRect(0, 0, W, geo.floorY);
-
-  g.fillStyle = grads.floor;
-  g.fillRect(0, geo.floorY, W, H - geo.floorY);
-
-  // Subtle architectural wall panels behind the stations.
-  g.strokeStyle = rgba(palette.bone, 0.045);
-  g.lineWidth = 1;
-  const panelCount = 12;
-  for (let i = 1; i < panelCount; i += 1) {
-    const px = (W / panelCount) * i;
-    g.beginPath();
-    g.moveTo(px, geo.trussY + 12);
-    g.lineTo(px, geo.floorY);
-    g.stroke();
-  }
-
-  // Stage banner ambient light spill (cached radial gradient).
-  withAlpha(g, roomPower, () => {
-    g.fillStyle = grads.bannerHalo;
-    g.fillRect(0, 0, W, geo.floorY);
-  });
-
-  // Back wall halftone fade rising from the floor line.
-  halftone(
-    g,
-    0,
-    geo.floorY - H * 0.16,
-    W,
-    H * 0.16,
-    rgba(palette.paper, 0.065 * roomPower),
-    'up',
-    8,
-    271,
-  );
-
-  // Floor light spill under the center stage.
-  halftone(
-    g,
-    geo.stageX - 40,
-    geo.floorY,
-    geo.stageW + 80,
-    H - geo.floorY,
-    rgba(palette.bone, 0.1 * roomPower),
-    'down',
-    8,
-    613,
-  );
-
-  // Low back-wall venue props (chair stacks / speaker crates).
-  for (const prop of backProps) {
-    const paint = (gg) => gg.fillRect(prop.x, geo.floorY - prop.h, prop.w, prop.h);
-    withRim(g, paint, -1.5, -1, rgba(palette.bone, 0.1 * roomPower), rgba(palette.ink, 0.85));
-  }
-
-  // Recessed main stage backdrop with a lit banner frame.
-  const sx = geo.stageX;
-  const sy = geo.stageY;
-  const sw = geo.stageW;
-  const sh = geo.stageH;
-
-  // Stage curtains flanking the banner frame.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.25);
-  g.fillRect(sx - 26, sy - 6, 26, sh + 16);
-  g.fillRect(sx + sw, sy - 6, 26, sh + 16);
-  g.fillStyle = rgba(palette.bone, 0.06 * roomPower);
-  for (let i = 0; i < 3; i += 1) {
-    g.fillRect(sx - 22 + i * 8, sy - 4, 2, sh + 12);
-    g.fillRect(sx + sw + 4 + i * 8, sy - 4, 2, sh + 12);
-  }
-
-  // Banner frame body (warm taped marquee slab).
-  const frameBg = mix(palette.shadow, palette.paper, 0.18 * roomPower);
-  g.fillStyle = frameBg;
-  g.fillRect(sx, sy, sw, sh);
-
-  // Inner backlit banner window -- geometric light bars suggesting a live
-  // event backdrop without inventing any resume text.
-  const pad = 10;
-  const bx = sx + pad;
-  const by = sy + pad;
-  const bw = sw - pad * 2;
-  const bh = sh - pad * 2;
-  litWindow(g, bx, by, bw, bh, palette, 0.22 + 0.38 * roomPower);
-
-  // Banner diagonal tape corners + decorative light horizon strip.
-  withAlpha(g, 0.55 * roomPower + 0.15, () => {
-    g.fillStyle = mix(palette.ink, palette.shadow, 0.45);
-    g.fillRect(bx + 18, by + bh * 0.62, bw - 36, 4);
-    g.fillStyle = rgba(palette.bone, 0.38);
-    g.fillRect(bx + 42, by + bh * 0.3, bw - 84, 2);
-    g.fillRect(bx + 76, by + bh * 0.44, bw - 152, 2);
-  });
-
-  strokeRough(g, sx, sy, sw, sh, rgba(palette.bone, 0.32 * roomPower + 0.1), 901, 2.5, 1.5);
-
-  // Masking-tape tabs holding the banner frame corners.
-  withAlpha(g, 0.55, () => {
-    g.fillStyle = mix(palette.paper, palette.bone, 0.2);
-    g.fillRect(sx - 6, sy + 6, 14, 5);
-    g.fillRect(sx + sw - 8, sy + 6, 14, 5);
-    g.fillRect(sx - 6, sy + sh - 11, 14, 5);
-    g.fillRect(sx + sw - 8, sy + sh - 11, 14, 5);
-  });
-
-  // Overhead truss rigging.
-  g.strokeStyle = rgba(palette.paper, 0.16);
-  g.lineWidth = 1.25;
-  g.beginPath();
-  g.moveTo(0, geo.trussY);
-  g.lineTo(W, geo.trussY);
-  g.moveTo(0, geo.trussY + 12);
-  g.lineTo(W, geo.trussY + 12);
-  for (let x = 24; x < W; x += 38) {
-    g.moveTo(x, geo.trussY);
-    g.lineTo(x + 19, geo.trussY + 12);
-    g.lineTo(x + 38, geo.trussY);
-  }
-  g.stroke();
-
-  // Pennant bunting hanging from the truss wings.
-  for (const flag of bunting) {
-    const sway = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 1.4 + flag.phase) * 1.8;
-    withAlpha(g, flag.tone * (0.45 + 0.55 * roomPower), () => {
-      g.fillStyle = mix(palette.paper, palette.shadow, 0.4);
-      g.beginPath();
-      g.moveTo(flag.x - flag.w / 2, flag.y);
-      g.lineTo(flag.x + flag.w / 2, flag.y);
-      g.lineTo(flag.x + sway, flag.y + flag.h);
-      g.closePath();
-      g.fill();
-    });
-  }
-
-  // Draped string light cords.
-  g.strokeStyle = rgba(palette.bone, 0.14);
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(W * 0.02, H * 0.145);
-  g.quadraticCurveTo(W * 0.265, H * 0.295, W * 0.51, H * 0.155);
-  g.quadraticCurveTo(W * 0.745, H * 0.285, W * 0.98, H * 0.142);
-  g.stroke();
-
-  // String light bulbs as small litWindow points (gentle twinkle unless reducedMotion).
-  for (const bulb of stringLights) {
-    const twinkle = ctx.reducedMotion ? 1 : 0.85 + Math.sin(ctx.time * 2.2 + bulb.phase) * 0.15;
-    const intensity = clamp(bulb.base * twinkle * (0.3 + 0.7 * roomPower), 0, 1);
-    litWindow(g, bulb.x - bulb.w / 2, bulb.y - bulb.h / 2, bulb.w, bulb.h, palette, intensity);
-  }
-}
-
-/* -- Physical Stations ----------------------------------------------- */
-
-function drawStation(g, ctx, col, meter, opts) {
-  const { palette } = ctx;
-  const { working, selected, critical, pulse, queueGuests, zoneCrowd } = opts;
-  const power = meter.dead ? 0 : meter.value;
-  const flicker =
-    !meter.dead && meter.value < 0.24 && !ctx.reducedMotion
-      ? 0.55 + 0.45 * Math.sin(ctx.time * 23 + col.index * 3.1)
-      : 1;
-  const lampPower = power * flicker;
-
-  // Subtle vertical framing aura when selected or actively worked.
-  if (selected && !meter.dead) {
-    g.fillStyle = rgba(
-      critical ? palette.signal : palette.bone,
-      working ? 0.09 + pulse * 0.05 : 0.04,
-    );
-    g.fillRect(col.cellX + 6, col.barY - 6, col.cellW - 12, col.floorY - col.barY + 6);
-  }
-
-  if (meter.kind === 'desk') {
-    drawRegistrationDesk(g, ctx, col, meter, lampPower, working, queueGuests);
-  } else if (meter.kind === 'stall') {
-    drawSponsorStall(g, ctx, col, meter, lampPower, working);
-  } else if (meter.kind === 'stage') {
-    drawScheduleStage(g, ctx, col, meter, lampPower, working);
-  } else {
-    drawCrowdZone(g, ctx, col, meter, lampPower, working, zoneCrowd);
-  }
-
-  // Collapsed cross-tape mark over the physical station so death is
-  // unmistakably visible inside the world itself, not only on the bar.
-  if (meter.dead) {
-    g.strokeStyle = rgba(palette.bone, 0.24);
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.moveTo(col.cx - 46, col.floorY - 96);
-    g.lineTo(col.cx + 46, col.floorY - 14);
-    g.moveTo(col.cx + 46, col.floorY - 96);
-    g.lineTo(col.cx - 46, col.floorY - 14);
-    g.stroke();
-  }
-}
-
-function drawRegistrationDesk(g, ctx, col, meter, power, working, queueGuests) {
-  const { palette } = ctx;
-  const { cx, floorY } = col;
-
-  // Standing check-in sign pole behind desk.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.35);
-  g.fillRect(cx + 38, floorY - 118, 4, 118);
-  g.fillStyle = meter.dead ? palette.ink : mix(palette.shadow, palette.paper, 0.22 * power);
-  g.fillRect(cx + 16, floorY - 122, 48, 22);
-  if (!meter.dead) {
-    litWindow(g, cx + 21, floorY - 118, 38, 14, palette, clamp(0.18 + power * 0.72, 0, 1));
-  }
-  strokeRough(g, cx + 16, floorY - 122, 48, 22, rgba(palette.bone, meter.dead ? 0.14 : 0.36), col.seed + 5, 1.5, 1.25);
-
-  // Volunteer seated behind the table (slumps / disappears when dead).
-  if (!meter.dead) {
-    const slumpY = power < 0.35 ? 6 : 0;
-    const vBob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 2.1 + 0.4) * (power > 0.3 ? 1.5 : 0.5);
-    withRim(
-      g,
-      (gg) => figure(gg, cx - 2, floorY - 34 + slumpY + vBob, 56, power < 0.35 ? 3 : 0, false),
-      -1.5,
-      -1,
-      rgba(palette.bone, 0.2 + 0.25 * power),
-      mix(palette.ink, palette.shadow, 0.15),
-    );
-  }
-
-  // Queue of waiting attendees grows as the meter drops.
-  const queueLen = meter.dead ? 0 : Math.min(queueGuests.length, Math.floor((1 - meter.value) * 6.2));
-  for (let i = 0; i < queueLen; i += 1) {
-    const q = queueGuests[i];
-    const shift = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 3.1 + q.phase) * 1.4;
-    const qx = cx + q.dx;
-    const qy = floorY + q.dy + shift;
-    withRim(
-      g,
-      (gg) => figure(gg, qx, qy, q.h, i % 2 === 0 ? 0 : 1, q.flip),
-      -1.2,
-      -0.8,
-      rgba(palette.bone, 0.12 + 0.16 * power),
-      rgba(palette.ink, 0.92),
-    );
-  }
-
-  // Desk body & taped front drape.
-  const dw = 104;
-  const dh = 46;
-  const dx = cx - 44;
-  const dy = floorY - dh;
-  g.fillStyle = meter.dead
-    ? mix(palette.ink, palette.shadow, 0.16)
-    : mix(palette.shadow, palette.paper, 0.14 * power + (working ? 0.08 : 0));
-  g.fillRect(dx, dy, dw, dh);
-  // Tabletop edge.
-  g.fillStyle = rgba(palette.paper, meter.dead ? 0.1 : 0.34);
-  g.fillRect(dx - 3, dy, dw + 6, 4);
-  // Tape stripe across front.
-  g.fillStyle = rgba(palette.bone, meter.dead ? 0.06 : 0.16 + 0.1 * power);
-  g.fillRect(dx + 10, dy + 14, dw - 20, 3);
-  strokeRough(g, dx, dy, dw, dh, rgba(palette.bone, meter.dead ? 0.14 : working ? 0.55 : 0.28), col.seed, 1.5, 1.25);
-
-  // Desk lamp + glowing check-in laptop.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.4);
-  g.fillRect(dx + 16, dy - 26, 3, 26);
-  g.fillRect(dx + 10, dy - 29, 16, 5);
-  if (!meter.dead) {
-    litWindow(g, dx + 13, dy - 24, 10, 6, palette, clamp(power * (working ? 1 : 0.82), 0, 1));
-    // Laptop screen silhouette.
-    g.fillStyle = palette.ink;
-    g.fillRect(dx + 48, dy - 16, 22, 16);
-    litWindow(g, dx + 50, dy - 14, 18, 12, palette, clamp(0.16 + power * 0.75, 0, 1));
-  }
-}
-
-function drawSponsorStall(g, ctx, col, meter, power, working) {
-  const { palette } = ctx;
-  const { cx, floorY } = col;
-  const bw = 122;
-  const bx = cx - bw / 2;
-  const topY = floorY - 122;
-
-  // Frame posts.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.35);
-  g.fillRect(bx, topY, 4, 122);
-  g.fillRect(bx + bw - 4, topY, 4, 122);
-
-  // Back showcase board.
-  const boardX = bx + 8;
-  const boardY = topY + 26;
-  const boardW = bw - 16;
-  const boardH = 58;
-  g.fillStyle = meter.dead ? mix(palette.ink, palette.shadow, 0.12) : mix(palette.ink, palette.shadow, 0.42);
-  g.fillRect(boardX, boardY, boardW, boardH);
-
-  // 4 display light tiles that extinguish one by one as meter drops.
-  const thresholds = [0.15, 0.38, 0.62, 0.82];
-  const tileW = (boardW - 18) / 2;
-  const tileH = (boardH - 16) / 2;
-  for (let i = 0; i < 4; i += 1) {
-    const tx = boardX + 6 + (i % 2) * (tileW + 6);
-    const ty = boardY + 5 + Math.floor(i / 2) * (tileH + 6);
-    const lit = !meter.dead && meter.value >= thresholds[i];
-    if (lit) {
-      litWindow(g, tx, ty, tileW, tileH, palette, clamp(0.28 + power * 0.68, 0, 1));
-    } else {
-      g.fillStyle = rgba(palette.ink, 0.85);
-      g.fillRect(tx, ty, tileW, tileH);
-      g.strokeStyle = rgba(palette.bone, 0.1);
-      g.lineWidth = 1;
-      g.strokeRect(tx, ty, tileW, tileH);
-    }
-  }
-
-  // Awning canopy.
-  g.fillStyle = meter.dead
-    ? mix(palette.ink, palette.shadow, 0.18)
-    : mix(palette.shadow, palette.paper, 0.16 + power * 0.14);
-  g.beginPath();
-  g.moveTo(bx - 6, topY + 18);
-  g.lineTo(bx + 4, topY);
-  g.lineTo(bx + bw - 4, topY);
-  g.lineTo(bx + bw + 6, topY + 18);
-  g.closePath();
-  g.fill();
-  strokeRough(g, bx - 4, topY + 2, bw + 8, 16, rgba(palette.bone, meter.dead ? 0.14 : working ? 0.52 : 0.28), col.seed + 9, 1.5, 1.25);
-
-  // Hanging awning bulbs.
-  if (!meter.dead) {
-    for (let i = 0; i < 3; i += 1) {
-      const lx = bx + 22 + i * 39;
-      litWindow(g, lx - 3, topY + 18, 6, 6, palette, clamp(power * (working ? 1 : 0.85), 0, 1));
-    }
-  }
-
-  // Rep silhouette lingering beside the stall when getting low.
-  if (!meter.dead && meter.value < 0.5) {
-    const bob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 2.4) * 1.3;
-    withRim(
-      g,
-      (gg) => figure(gg, cx + 44, floorY + bob, 52, meter.value < 0.25 ? 2 : 0, true),
-      -1.5,
-      -1,
-      rgba(palette.bone, 0.18),
-      rgba(palette.ink, 0.94),
-    );
-  }
-
-  // Front booth counter & sample boxes.
-  const cw = 82;
-  const ch = 36;
-  const cx0 = cx - cw / 2 - 4;
-  g.fillStyle = meter.dead ? mix(palette.ink, palette.shadow, 0.14) : mix(palette.shadow, palette.paper, 0.16 * power);
-  g.fillRect(cx0, floorY - ch, cw, ch);
-  g.fillStyle = rgba(palette.paper, meter.dead ? 0.08 : 0.28);
-  g.fillRect(cx0 - 2, floorY - ch, cw + 4, 3);
-  strokeRough(g, cx0, floorY - ch, cw, ch, rgba(palette.bone, meter.dead ? 0.12 : 0.26), col.seed + 11, 1.5, 1.2);
-}
-
-function drawScheduleStage(g, ctx, col, meter, power, working) {
-  const { palette } = ctx;
-  const { cx, floorY } = col;
-
-  // Mini overhead lighting bar.
-  const rigY = floorY - 126;
-  g.strokeStyle = rgba(palette.paper, meter.dead ? 0.12 : 0.28);
-  g.lineWidth = 1.5;
-  g.beginPath();
-  g.moveTo(cx - 56, rigY);
-  g.lineTo(cx + 56, rigY);
-  g.moveTo(cx - 48, rigY);
-  g.lineTo(cx - 48, floorY - 16);
-  g.moveTo(cx + 48, rigY);
-  g.lineTo(cx + 48, floorY - 16);
-  g.stroke();
-
-  if (!meter.dead) {
-    litWindow(g, cx - 34, rigY + 2, 8, 7, palette, clamp(power * (working ? 1 : 0.8), 0, 1));
-    litWindow(g, cx + 26, rigY + 2, 8, 7, palette, clamp(power * (working ? 1 : 0.8), 0, 1));
-  }
-
-  // Vertical schedule rundown board behind the lectern (6 time-slot lights).
-  const rw = 58;
-  const rh = 88;
-  const rx = cx - rw / 2 + 12;
-  const ry = floorY - 16 - rh - 6;
-  g.fillStyle = meter.dead ? mix(palette.ink, palette.shadow, 0.12) : mix(palette.ink, palette.shadow, 0.38);
-  g.fillRect(rx, ry, rw, rh);
-  strokeRough(g, rx, ry, rw, rh, rgba(palette.bone, meter.dead ? 0.14 : working ? 0.5 : 0.26), col.seed + 17, 1.5, 1.2);
-
-  const slots = 6;
-  const slotGap = 4;
-  const slotH = (rh - slotGap * (slots + 1)) / slots;
-  const litSlots = meter.dead ? 0 : Math.ceil(meter.value * slots);
-  for (let i = 0; i < slots; i += 1) {
-    const sy = ry + rh - slotGap - (i + 1) * slotH - i * slotGap;
-    if (i < litSlots) {
-      litWindow(g, rx + 7, sy, rw - 14, slotH, palette, clamp(0.28 + power * 0.65, 0, 1));
-    } else {
-      g.fillStyle = rgba(palette.ink, 0.85);
-      g.fillRect(rx + 7, sy, rw - 14, slotH);
-    }
-  }
-
-  // Lectern & microphone stand on left side of platform.
-  const lx = cx - 30;
-  const ly = floorY - 16;
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.3);
-  g.fillRect(lx - 10, ly - 44, 20, 44);
-  g.fillRect(lx - 15, ly - 47, 30, 5);
-  // Mic boom.
-  g.strokeStyle = rgba(palette.bone, meter.dead ? 0.14 : 0.38);
-  g.lineWidth = 1.2;
-  g.beginPath();
-  g.moveTo(lx + 4, ly - 47);
-  g.lineTo(lx + 11, ly - 60);
-  g.stroke();
-  if (!meter.dead) {
-    litWindow(g, lx - 6, ly - 51, 12, 4, palette, clamp(0.2 + power * 0.75, 0, 1));
-  }
-
-  // Raised stage deck + footlights.
-  const sw = 128;
-  const sh = 16;
-  const sx = cx - sw / 2;
-  const sy = floorY - sh;
-  g.fillStyle = meter.dead ? mix(palette.ink, palette.shadow, 0.18) : mix(palette.shadow, palette.paper, 0.18);
-  g.fillRect(sx, sy, sw, sh);
-  g.fillStyle = rgba(palette.bone, meter.dead ? 0.08 : 0.25);
-  g.fillRect(sx, sy, sw, 2);
-  if (!meter.dead) {
-    for (let i = 0; i < 4; i += 1) {
-      const fx = sx + 18 + i * 30;
-      g.fillStyle = rgba(palette.bone, 0.25 + 0.55 * power);
-      g.fillRect(fx, sy + 5, 6, 3);
-    }
-  }
-}
-
-function drawCrowdZone(g, ctx, col, meter, power, working, zoneCrowd) {
-  const { palette } = ctx;
-  const { cx, floorY } = col;
-
-  // Standing lantern / ambient sound beacon pole in the center of the zone.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.34);
-  g.fillRect(cx - 2, floorY - 122, 4, 122);
-  g.fillRect(cx - 14, floorY - 4, 28, 4);
-  if (!meter.dead) {
-    litWindow(g, cx - 10, floorY - 126, 20, 14, palette, clamp(0.18 + power * (working ? 0.92 : 0.76), 0, 1));
-  } else {
-    g.fillStyle = palette.ink;
-    g.fillRect(cx - 10, floorY - 126, 20, 14);
-    g.strokeStyle = rgba(palette.bone, 0.16);
-    g.lineWidth = 1;
-    g.strokeRect(cx - 10, floorY - 126, 20, 14);
-  }
-
-  // Side high-top table.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.28);
-  g.fillRect(cx + 38, floorY - 38, 22, 3);
-  g.fillRect(cx + 47, floorY - 35, 3, 35);
-
-  // Crowd thins out and slumps as THE ROOM drains.
-  const activeCount = meter.dead ? 0 : Math.max(1, Math.round(meter.value * 7.2));
-  const slump = meter.value < 0.28;
-  for (let i = 0; i < activeCount && i < zoneCrowd.length; i += 1) {
-    const p = zoneCrowd[i];
-    const amp = slump ? 0.5 : 1.4 + power * 1.4;
-    const bob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * 2.5 + p.phase) * amp;
-    const pose = slump ? 3 : i % 3 === 0 ? 1 : i % 3 === 1 ? 2 : 0;
-    withRim(
-      g,
-      (gg) => figure(gg, cx + p.dx, floorY + p.dy + bob, p.h, pose, p.flip),
-      -1.3,
-      -0.8,
-      rgba(palette.bone, 0.14 + 0.22 * power),
-      rgba(palette.ink, 0.94),
-    );
-  }
-
-  // Stanchion posts & taped barrier cord framing the zone.
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.42);
-  g.fillRect(cx - 64, floorY - 32, 3, 32);
-  g.fillRect(cx + 62, floorY - 32, 3, 32);
-  g.strokeStyle = rgba(palette.paper, meter.dead ? 0.12 : 0.28);
-  g.lineWidth = 1.25;
-  g.beginPath();
-  g.moveTo(cx - 62, floorY - 26);
-  g.quadraticCurveTo(cx, floorY - (meter.dead ? 8 : 16), cx + 63, floorY - 26);
-  g.stroke();
-}
-
-function drawPlayer(g, ctx, geo, px, isWorking, pulse) {
-  const { palette } = ctx;
-  const bob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * (isWorking ? 9 : 2.2)) * (isWorking ? 2 : 1);
-  const pose = isWorking ? (Math.floor(ctx.time * 6) % 2 === 0 ? 1 : 2) : 0;
-
-  // Soft foot pool beneath the player so they always read clearly on the floor.
-  g.fillStyle = rgba(palette.bone, isWorking ? 0.18 + pulse * 0.1 : 0.08);
-  g.beginPath();
-  g.ellipse(px, geo.floorY, isWorking ? 20 : 14, 4, 0, 0, Math.PI * 2);
-  g.fill();
-
-  withRim(
-    g,
-    (gg) => figure(gg, px, geo.floorY + bob, 66, pose, false),
-    -2,
-    -1.2,
-    rgba(palette.bone, isWorking ? 0.85 : 0.55),
-    palette.ink,
-  );
-}
-
-/* -- Compact Readable Gauge + Floor Label ---------------------------- */
-
-function drawGaugeAndLabel(g, ctx, col, meter, opts) {
-  const { palette } = ctx;
-  const { working, selected, critical, rate, pulse, labelSize } = opts;
-  const { barX: x, barY: y, barW: w, barH: h, cx, labelY } = col;
-
-  // Key badge (1-4) left of readout.
-  const kx = x;
-  const ky = y - 21;
-  g.fillStyle = meter.dead
-    ? rgba(palette.ink, 0.7)
-    : selected
-      ? rgba(palette.bone, working ? 0.9 : 0.34)
-      : rgba(palette.shadow, 0.65);
-  g.fillRect(kx, ky, 15, 14);
-  text(g, meter.keyLabel, kx + 7.5, ky + 10.5, {
-    size: 10,
-    face: BODY,
-    weight: '700',
-    color: meter.dead
-      ? rgba(palette.bone, 0.25)
-      : selected && working
-        ? palette.ink
-        : rgba(palette.bone, 0.82),
-    align: 'center',
-  });
-
-  if (meter.dead) {
-    // Blacked-out bar with heavy strike mark.
-    g.fillStyle = rgba(palette.ink, 0.88);
-    g.fillRect(x, y, w, h);
-    g.strokeStyle = rgba(palette.bone, 0.26);
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x + 2, y + h - 1);
-    g.lineTo(x + w - 2, y + 1);
-    g.stroke();
-    strokeRough(g, x, y, w, h, rgba(palette.bone, 0.16), col.seed + 31, 1.2, 1.1);
-
-    text(g, 'OUT', cx, y - 8, {
-      size: 12,
-      face: BODY,
-      weight: '700',
-      color: rgba(palette.bone, 0.3),
-      align: 'center',
-      tracking: 1,
-    });
-
-    text(g, meter.name, cx, labelY, {
-      size: labelSize,
-      face: DISPLAY,
-      color: rgba(palette.bone, 0.28),
-      align: 'center',
-      tracking: 1.4,
-    });
-    return;
-  }
-
-  // Selection caret directly above numeric readout.
-  if (selected) {
-    g.beginPath();
-    g.moveTo(cx - 6, y - 31);
-    g.lineTo(cx + 6, y - 31);
-    g.lineTo(cx, y - 23);
-    g.closePath();
-    g.fillStyle = rgba(critical ? palette.signal : palette.bone, working ? 0.96 : 0.62);
-    g.fill();
-  }
-
-  const tint = critical ? palette.signal : palette.bone;
-  const pct = Math.round(meter.value * 100);
-  text(g, `${pct}`, cx, y - 7, {
-    size: 14,
-    face: BODY,
-    weight: '700',
-    color: critical ? palette.signal : rgba(palette.bone, working ? 0.98 : 0.7),
-    align: 'center',
-  });
-
-  // Drain rate pips (1-3 chevrons) right of readout.
-  const pips = rate > 0.07 ? 3 : rate > 0.043 ? 2 : 1;
-  g.fillStyle = rgba(critical ? palette.signal : palette.bone, 0.5);
-  for (let i = 0; i < pips; i += 1) {
-    const px = x + w - 4 - (pips - 1 - i) * 9;
-    const py = y - 12;
-    g.beginPath();
-    g.moveTo(px - 3, py - 2.5);
-    g.lineTo(px + 3, py - 2.5);
-    g.lineTo(px, py + 2.5);
-    g.closePath();
-    g.fill();
-  }
-
-  // Compact horizontal bar recess + danger zone marker + fill.
-  g.fillStyle = rgba(palette.ink, 0.8);
-  g.fillRect(x, y, w, h);
-
-  const fillW = Math.max(0, meter.value * (w - 2));
-  if (fillW > 0) {
-    const alphaBoost = working ? 0.86 + pulse * 0.14 : meter.value < DANGER_AT ? 0.72 + pulse * 0.24 : 0.72;
-    g.fillStyle = rgba(tint, alphaBoost);
-    g.fillRect(x + 1, y + 1, fillW, h - 2);
-    // Leading bright edge.
-    g.fillStyle = rgba(palette.bone, 0.95);
-    g.fillRect(x + fillW - 1, y + 1, 2, h - 2);
-  }
-
-  // 20% danger/save threshold notch.
-  const notchX = x + Math.round(DANGER_AT * w);
-  g.fillStyle = rgba(palette.ink, 0.85);
-  g.fillRect(notchX - 0.5, y - 1, 2, h + 2);
-  g.fillStyle = rgba(palette.bone, 0.5);
-  g.fillRect(notchX, y - 1, 1, h + 2);
-
-  roughRect(g, x, y, w, h, col.seed + 31, 1.1);
-  g.strokeStyle = rgba(palette.bone, working ? 0.75 : selected ? 0.48 : 0.28);
-  g.lineWidth = working ? 1.5 : 1.1;
-  g.stroke();
-
-  // Floor strip label.
-  text(g, meter.name, cx, labelY, {
-    size: labelSize,
-    face: DISPLAY,
-    color: critical ? palette.signal : rgba(palette.bone, working ? 0.98 : selected ? 0.82 : 0.56),
-    align: 'center',
-    tracking: 1.4,
-  });
-}
-
-/* -- Foreground Crowd Silhouettes ------------------------------------ */
-
-function drawForegroundCrowd(g, ctx, crowd, roomValue, roomDead) {
-  const { palette } = ctx;
-  const keepRatio = roomDead ? 0.18 : 0.28 + clamp(roomValue, 0, 1) * 0.72;
-  const slump = roomDead || roomValue < 0.28;
-
-  for (const person of crowd) {
-    if (person.keepRank > keepRatio) continue;
-    const bobAmp = ctx.reducedMotion ? 0 : slump ? 0.7 : 1.8 + roomValue * 2.2;
-    const bob = ctx.reducedMotion ? 0 : Math.sin(ctx.time * person.speed + person.phase) * bobAmp;
-    const drop = slump ? 7 : 0;
-    const y = person.baseY + bob + drop;
-
-    const paint = (gg) => {
-      gg.beginPath();
-      // Shoulders arc + head silhouette so the bottom row reads as a crowd of heads.
-      gg.ellipse(person.x, y + person.r * 1.4, person.r * 1.65, person.r * 1.35, 0, Math.PI, Math.PI * 2);
-      gg.fill();
-      gg.beginPath();
-      gg.arc(person.x, y - person.r * 0.15, person.r * 0.85, 0, Math.PI * 2);
-      gg.fill();
-    };
-
-    withRim(
-      g,
-      paint,
-      0,
-      -1.2,
-      rgba(palette.bone, person.far ? 0.14 : 0.2),
-      person.far ? mix(palette.ink, palette.shadow, 0.2) : palette.ink,
-    );
-  }
-}
-
-/* -- Top HUD (Clock, Alive Count, Live Score) ------------------------ */
-
-function drawHud(g, ctx, geo, grads, seconds, milestones, meters, saves, score) {
-  const { W, palette } = ctx;
-
-  g.fillStyle = grads.hudScrim;
-  g.fillRect(0, 0, W, geo.H * 0.15);
-
-  const alive = meters.filter((m) => !m.dead).length;
-
-  // Top-left: alive stations + saves counter.
-  text(g, 'ALIVE', 32, 24, {
-    size: 10,
-    face: BODY,
-    weight: '600',
-    color: rgba(palette.paper, 0.62),
-    tracking: 1.8,
-  });
-  text(g, `${alive}/4`, 32, 46, {
-    size: 20,
-    face: DISPLAY,
-    color: alive < 4 ? palette.signal : palette.bone,
-    tracking: 1,
-  });
-  if (saves > 0) {
-    text(g, `SAVED ${saves}`, 92, 43, {
-      size: 10,
-      face: BODY,
-      weight: '600',
-      color: rgba(palette.bone, 0.68),
-      tracking: 1.2,
-    });
-  }
-
-  // Top-center: day timeline with beat milestone notches.
-  const y = geo.clockY;
-  const x0 = geo.clockX0;
-  const span = geo.clockX1 - x0;
-  const k = clamp(seconds / DAY, 0, 1);
-
-  g.fillStyle = rgba(palette.bone, 0.14);
-  g.fillRect(x0, y, span, 3);
-  g.fillStyle = rgba(palette.bone, 0.62);
-  g.fillRect(x0, y, span * k, 3);
-
-  for (const m of milestones) {
-    const passed = k >= m;
-    g.fillStyle = rgba(palette.bone, passed ? 0.85 : 0.28);
-    g.fillRect(x0 + span * m - 1, y - 5, 2, 7);
-  }
-
-  const hx = x0 + span * k;
-  g.beginPath();
-  g.moveTo(hx, y - 10);
-  g.lineTo(hx + 5, y - 2);
-  g.lineTo(hx - 5, y - 2);
-  g.closePath();
-  g.fillStyle = rgba(palette.bone, 0.92);
-  g.fill();
-
-  const remaining = Math.max(0, Math.ceil(DAY - seconds));
-  const mins = Math.floor(remaining / 60);
-  const secs = String(remaining % 60).padStart(2, '0');
-  text(g, `DAY ${mins}:${secs}`, W / 2, y + 18, {
-    size: 10,
-    face: BODY,
-    weight: '600',
-    color: rgba(palette.paper, 0.62),
-    align: 'center',
-    tracking: 1.8,
-  });
-
-  // Top-right: live score.
-  text(g, 'SCORE', W - 32, 24, {
-    size: 10,
-    face: BODY,
-    weight: '600',
-    color: rgba(palette.paper, 0.62),
-    align: 'right',
-    tracking: 1.8,
-  });
-  text(g, `${score}`, W - 32, 46, {
-    size: 20,
-    face: DISPLAY,
-    color: palette.bone,
-    align: 'right',
-    tracking: 1,
-  });
 }

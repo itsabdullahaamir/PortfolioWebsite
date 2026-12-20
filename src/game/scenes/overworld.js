@@ -1,5 +1,6 @@
 import { BODY, clamp } from '../draw.js';
 import { alpha, mix } from '../palette.js';
+import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
 
 /**
  * THE FLOOR -- a small top-down room inside the title screen's lit window.
@@ -9,17 +10,17 @@ import { alpha, mix } from '../palette.js';
  * action opens a typed dialogue instead of navigating on contact.
  */
 
-const VIEW_W = 320;
-const VIEW_H = 180;
+const VIEW_W = 480;
+const VIEW_H = 270;
 const TILE = 16;
-const PIXEL_SCALE = 3;
+const PIXEL_SCALE = 2;
 const ROOM_W = 480;
 const ROOM_H = 288;
 const WALK_SPEED = 76;
 const PLAYER_R = 6;
 const INTERACT_RANGE = TILE;
-const DOOR_XS = [48, 144, 240, 336, 432];
-const DOOR_Y = 60;
+const DOOR_XS = [64, 152, 240, 328, 416];
+const DOOR_Y = 64;
 const PLAYER_SPRITES = {
   down: [
     ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
@@ -53,9 +54,11 @@ const COLOR_KEYS = {
   s: 'shadow',
 };
 
-const COLLIDERS = [
-  { x: 168, y: 116, w: 44, h: 18 },
-  { x: 308, y: 202, w: 40, h: 20 },
+const DECOR = [
+  { sprite: 'bookshelf', x: 170, y: 104, bounds: { x: 170, y: 104, w: 33, h: 33 } },
+  { sprite: 'piano', x: 310, y: 201, bounds: { x: 310, y: 201, w: 33, h: 16 } },
+  { sprite: 'plant', x: 136, y: 204, bounds: { x: 136, y: 204, w: 16, h: 16 } },
+  { sprite: 'plant2', x: 424, y: 176, bounds: { x: 424, y: 176, w: 16, h: 16 } },
 ];
 
 const OBJECTS = {
@@ -74,7 +77,7 @@ const OBJECTS = {
 };
 
 const CABINET = {
-  x: 36, y: 140, bounds: { x: 16, y: 126, w: 40, h: 28 },
+  x: 60, y: 140, bounds: { x: 40, y: 126, w: 40, h: 28 },
   stand: { x: 66, y: 140 }, pitch: 190,
 };
 
@@ -97,11 +100,12 @@ export function createOverworld(config) {
       index,
       x: DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32),
       y: DOOR_Y,
+      width: 40,
       bounds: {
-        x: (DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32)) - 14,
-        y: DOOR_Y - 14,
-        w: 28,
-        h: 30,
+        x: (DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32)) - 20,
+        y: DOOR_Y - 28,
+        w: 40,
+        h: 34,
       },
       stand: { x: DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32), y: 82 },
       pitch: 205 + index * 32,
@@ -115,7 +119,10 @@ export function createOverworld(config) {
     walkDistance: 0,
     walking: false,
   };
-  const camera = { x: player.x, y: player.y };
+  const camera = {
+    x: clamp(player.x, VIEW_W / 2, ROOM_W - VIEW_W / 2),
+    y: clamp(player.y, VIEW_H / 2, ROOM_H - VIEW_H / 2),
+  };
   const unlocks = new Map();
   let roomCanvas;
   let roomCtx;
@@ -252,8 +259,8 @@ export function createOverworld(config) {
 
     const pointer = ctx.input.pointer;
     if (pointer.pressed) {
-      if (dialogue.hasChoice && dialogue.shown >= line.length && pointer.y / 3 >= VIEW_H - 24) {
-        dialogue.choice = pointer.x / 3 < VIEW_W / 2 ? 0 : 1;
+      if (dialogue.hasChoice && dialogue.shown >= line.length && pointer.y / PIXEL_SCALE >= VIEW_H - 24) {
+        dialogue.choice = pointer.x / PIXEL_SCALE < VIEW_W / 2 ? 0 : 1;
         chooseDialogue(ctx);
       } else {
         advanceDialogue(ctx);
@@ -330,7 +337,10 @@ export function createOverworld(config) {
   }
 
   function pointerWorldPoint(pointer) {
-    return { x: pointer.x / 3 + camera.x - VIEW_W / 2, y: pointer.y / 3 + camera.y - VIEW_H / 2 };
+    return {
+      x: pointer.x / PIXEL_SCALE + camera.x - VIEW_W / 2,
+      y: pointer.y / PIXEL_SCALE + camera.y - VIEW_H / 2,
+    };
   }
 
   function handlePointer(pointer, ctx) {
@@ -367,6 +377,9 @@ export function createOverworld(config) {
       if (!mapCtx) throw new Error('The overworld could not create its room map.');
       mapCtx.imageSmoothingEnabled = false;
       drawStaticRoom(mapCtx, ctx);
+      loadSheets().then(() => {
+        if (!disposed && mapCtx) drawStaticRoom(mapCtx, ctx);
+      });
       window.addEventListener('keydown', onKeyDown);
       for (const spot of spots) {
         if (spot.kind === 'door' && spot.door.unlocked && unlockIds.has(spot.door.episodeId)) {
@@ -392,8 +405,8 @@ export function createOverworld(config) {
           }
           ctx.shake?.(2, 220);
           ctx.burst?.({
-            x: (anim.spot.x - camera.x + VIEW_W / 2) * 3,
-            y: (DOOR_Y - camera.y + VIEW_H / 2) * 3,
+            x: (anim.spot.x - camera.x + VIEW_W / 2) * PIXEL_SCALE,
+            y: (DOOR_Y - camera.y + VIEW_H / 2) * PIXEL_SCALE,
             count: 10,
             color: 'bone',
             speed: 110,
@@ -454,8 +467,12 @@ export function createOverworld(config) {
       const { palette } = ctx;
       camera.x += (player.x - camera.x) * (ctx.reducedMotion ? 1 : 0.14);
       camera.y += (player.y - camera.y) * (ctx.reducedMotion ? 1 : 0.14);
-      camera.x = clamp(camera.x, VIEW_W / 2, ROOM_W - VIEW_W / 2);
-      camera.y = clamp(camera.y, VIEW_H / 2, ROOM_H - VIEW_H / 2);
+      camera.x = ROOM_W > VIEW_W
+        ? clamp(camera.x, VIEW_W / 2, ROOM_W - VIEW_W / 2)
+        : ROOM_W / 2;
+      camera.y = ROOM_H > VIEW_H
+        ? clamp(camera.y, VIEW_H / 2, ROOM_H - VIEW_H / 2)
+        : ROOM_H / 2;
 
       roomCtx.clearRect(0, 0, VIEW_W, VIEW_H);
       roomCtx.save();
@@ -463,6 +480,8 @@ export function createOverworld(config) {
       roomCtx.drawImage(mapCanvas, 0, 0);
       drawRoomObjects(roomCtx, ctx, spots, focused, unlocks, ctx.time);
       drawPlayer(roomCtx, player, palette);
+      drawNightTint(roomCtx, camera, palette);
+      drawWarmLights(roomCtx, spots, unlocks, palette, ctx.time, ctx.reducedMotion);
       if (focused && !dialogue) drawPrompt(roomCtx, focused, ctx.time, palette, ctx.reducedMotion);
       roomCtx.restore();
       if (dialogue) drawDialogueFrame(roomCtx, palette);
@@ -510,14 +529,13 @@ function isControlTarget(target) {
 }
 
 function blocked(x, y, spots = []) {
-  if (x - PLAYER_R < 10 || x + PLAYER_R > ROOM_W - 10 || y - PLAYER_R < 74 || y + PLAYER_R > ROOM_H - 10) return true;
+  if (x - PLAYER_R < 32 || x + PLAYER_R > ROOM_W - 32
+    || y - PLAYER_R < 74 || y + PLAYER_R > ROOM_H - 32) return true;
   const objectBoxes = [...Object.values(OBJECTS).map((object) => object.bounds),
+    ...DECOR.map((object) => object.bounds),
     ...spots.filter((spot) => spot.kind === 'cabinet').map((spot) => spot.bounds),
     ...spots.filter((spot) => spot.kind === 'door').map((spot) => spot.bounds)];
-  return COLLIDERS.some((box) =>
-    x + PLAYER_R > box.x && x - PLAYER_R < box.x + box.w
-    && y + PLAYER_R > box.y && y - PLAYER_R < box.y + box.h,
-  ) || objectBoxes.some((box) =>
+  return objectBoxes.some((box) =>
     x + PLAYER_R > box.x && x - PLAYER_R < box.x + box.w
     && y + PLAYER_R > box.y && y - PLAYER_R < box.y + box.h,
   );
@@ -532,7 +550,7 @@ function nearestWalkable(x, y, spots = []) {
         if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
         const cx = (col + dx) * TILE + TILE / 2;
         const cy = (row + dy) * TILE + TILE / 2;
-        if (cx >= 10 && cx <= ROOM_W - 10 && cy >= 74 && cy <= ROOM_H - 10 && !blocked(cx, cy, spots)) {
+        if (cx >= 38 && cx <= ROOM_W - 38 && cy >= 80 && cy <= ROOM_H - 38 && !blocked(cx, cy, spots)) {
           return { col: col + dx, row: row + dy };
         }
       }
@@ -573,100 +591,99 @@ function findPath(start, goal, spots = []) {
 
 function drawStaticRoom(g, ctx) {
   const { palette } = ctx;
-  g.fillStyle = palette.ink;
-  g.fillRect(0, 0, ROOM_W, ROOM_H);
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.1);
-  g.fillRect(8, 76, ROOM_W - 16, ROOM_H - 84);
-  for (let y = 80; y < ROOM_H - 8; y += TILE) {
-    for (let x = 8; x < ROOM_W - 8; x += TILE) {
-      if ((x / TILE + y / TILE) % 3 === 0) {
-        g.fillStyle = mix(palette.ink, palette.shadow, 0.035);
-        g.fillRect(x, y, TILE, TILE);
-      }
-      g.fillStyle = alpha(palette.bone, 0.025);
-      g.fillRect(x + 3, y + TILE - 1, TILE - 6, 1);
-    }
-  }
-  drawLampPool(g, palette);
-
-  // The north wall frames the same night city as the title screen.
   g.fillStyle = palette.shadow;
-  g.fillRect(0, 0, ROOM_W, 76);
-  g.fillStyle = mix(palette.ink, palette.dusk, 0.42);
-  g.fillRect(10, 8, ROOM_W - 20, 46);
-  g.fillStyle = mix(palette.ink, palette.dusk, 0.24);
-  g.fillRect(10, 8, ROOM_W - 20, 12);
-  for (let i = 0; i < 12; i += 1) {
-    const x = 17 + i * 37;
-    const width = 17 + (i % 3) * 4;
-    const height = 13 + ((i * 11) % 25);
-    const top = 51 - height;
-    g.fillStyle = i % 2 ? palette.ink : mix(palette.ink, palette.dusk, 0.32);
-    g.fillRect(x, top, width, height);
-    if (i % 2 === 0) {
-      g.fillRect(x + 3, top - 3, 2, 3);
-      g.fillRect(x + width - 4, top - 5, 2, 5);
-    }
-    for (let row = 0; row < 3; row += 1) {
-      for (let col = 0; col < 2; col += 1) {
-        if ((i * 3 + row * 2 + col) % 7 === 0 && top + 5 + row * 6 < 52) {
-          g.fillStyle = alpha(palette.bone, 0.65);
-          g.fillRect(x + 4 + col * 7, top + 4 + row * 6, 2, 2);
+  g.fillRect(0, 0, ROOM_W, ROOM_H);
+  for (let y = 0; y < ROOM_H; y += TILE) {
+    for (let x = 0; x < ROOM_W; x += TILE) {
+      const wall = x < 32 || x >= ROOM_W - 32 || y < 48 || y >= ROOM_H - 32;
+      if (wall) {
+        const stone = ((x / TILE) + (y / TILE)) % 5 === 0 ? 'wallStone' : 'wallStone2';
+        if (!drawSprite(g, stone, x, y, 1)) {
+          g.fillStyle = mix(palette.ink, palette.shadow, 0.48);
+          g.fillRect(x, y, TILE, TILE);
+          g.fillStyle = alpha(palette.ink, 0.34);
+          g.fillRect(x, y, TILE, 2);
+          g.fillStyle = alpha(palette.bone, 0.06);
+          g.fillRect(x + 2, y + TILE - 2, TILE - 4, 1);
+        }
+        continue;
+      }
+
+      const variant = seededTile(x / TILE, y / TILE);
+      // Dungeon sheet row 0-1 are dark floorboards; row 3 is a brick strip, not floor.
+      const tile = variant < 9 ? ['dungeon', 0, 0] : variant < 11 ? ['dungeon', 1, 0] : ['dungeon', 0, 1];
+      if (!drawFrame(g, tile, x, y, 1)) {
+        const tone = variant < 7 ? 0.3 : variant < 10 ? 0.38 : 0.44;
+        g.fillStyle = mix(palette.ink, palette.shadow, tone);
+        g.fillRect(x, y, TILE, TILE);
+        g.fillStyle = alpha(palette.bone, 0.075 + variant * 0.004);
+        g.fillRect(x + 2, y + TILE - 2, TILE - 4, 1);
+        if (variant < 7) {
+          g.fillStyle = alpha(palette.ink, 0.22);
+          g.fillRect(x + 2, y + 5, TILE - 4, 1);
+          g.fillRect(x + 2, y + 11, TILE - 4, 1);
         }
       }
     }
   }
-  g.strokeStyle = palette.ink;
-  g.lineWidth = 2;
-  g.strokeRect(10, 8, ROOM_W - 20, 46);
-  for (let i = 0; i <= 10; i += 1) {
-    const x = 10 + i * ((ROOM_W - 20) / 10);
-    g.fillStyle = palette.shadow;
-    g.fillRect(x, 7, 2, 48);
+
+  drawCityWindowBand(g, palette);
+
+  g.fillStyle = palette.ink;
+  g.fillRect(32, 48, ROOM_W - 64, 2);
+  g.fillStyle = alpha(palette.bone, 0.18);
+  g.fillRect(32, 50, ROOM_W - 64, 1);
+  g.fillRect(32, ROOM_H - 34, ROOM_W - 64, 2);
+  g.fillRect(32, 48, 2, ROOM_H - 80);
+  g.fillRect(ROOM_W - 34, 48, 2, ROOM_H - 80);
+
+  if (!drawSprite(g, 'rugRed', 214, 174, 1)) {
+    g.fillStyle = mix(palette.ink, palette.dusk, 0.28);
+    g.fillRect(164, 170, 142, 58);
+    g.fillStyle = alpha(palette.bone, 0.08);
+    g.fillRect(170, 176, 130, 46);
+    g.fillStyle = alpha(palette.bone, 0.12);
+    g.fillRect(180, 184, 110, 1);
+    g.fillRect(180, 213, 110, 1);
   }
-
-  // A restrained rug grounds the desk area without competing with it.
-  g.fillStyle = mix(palette.ink, palette.dusk, 0.28);
-  g.fillRect(164, 170, 142, 58);
-  g.fillStyle = alpha(palette.bone, 0.08);
-  g.fillRect(170, 176, 130, 46);
-  g.fillStyle = alpha(palette.bone, 0.12);
-  g.fillRect(180, 184, 110, 1);
-  g.fillRect(180, 213, 110, 1);
-
-  // Wall trim and baseboard.
-  g.fillStyle = palette.shadow;
-  g.fillRect(0, ROOM_H - 8, ROOM_W, 8);
-  g.fillRect(0, 56, 8, ROOM_H - 64);
-  g.fillRect(ROOM_W - 8, 56, 8, ROOM_H - 64);
-  g.fillStyle = alpha(palette.bone, 0.14);
-  g.fillRect(8, 76, ROOM_W - 16, 2);
-  g.fillRect(8, ROOM_H - 10, ROOM_W - 16, 1);
 }
 
-function drawLampPool(g, palette) {
-  const matrix = [
-    [0, 8, 2, 10],
-    [12, 4, 14, 6],
-    [3, 11, 1, 9],
-    [15, 7, 13, 5],
-  ];
-  const centerX = 105;
-  const centerY = 250;
-  const radiusX = 54;
-  const radiusY = 38;
-  for (let y = centerY - radiusY; y <= centerY + radiusY; y += 2) {
-    for (let x = centerX - radiusX; x <= centerX + radiusX; x += 2) {
-      const distance = ((x - centerX) / radiusX) ** 2 + ((y - centerY) / radiusY) ** 2;
-      if (distance > 1) continue;
-      const threshold = matrix[(y / 2) % 4][(x / 2) % 4] / 16;
-      const density = (1 - distance) * 0.36;
-      if (threshold < density) {
-        g.fillStyle = alpha(palette.bone, 0.12 + density * 0.18);
-        g.fillRect(x, y, 2, 2);
+function seededTile(col, row) {
+  let value = Math.imul(col + 1, 0x45d9f3b) ^ Math.imul(row + 1, 0x119de1f3);
+  value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+  return ((value ^ (value >>> 16)) >>> 0) % 12;
+}
+
+function drawCityWindowBand(g, palette) {
+  g.fillStyle = palette.ink;
+  g.fillRect(38, 4, ROOM_W - 76, 34);
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.42);
+  g.fillRect(41, 7, ROOM_W - 82, 27);
+  for (let i = 0; i < 13; i += 1) {
+    const x = 45 + i * 30;
+    const width = 16 + (i % 3) * 4;
+    const height = 8 + ((i * 7) % 14);
+    const top = 31 - height;
+    g.fillStyle = i % 2 ? palette.ink : mix(palette.ink, palette.dusk, 0.26);
+    g.fillRect(x, top, width, height);
+    if (i % 4 === 1) g.fillRect(x + 5, top - 3, 3, 3);
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 2; col += 1) {
+        if ((i * 5 + row * 3 + col) % 8 === 0 && top + 4 + row * 5 < 32) {
+          g.fillStyle = alpha(palette.paper, 0.62);
+          g.fillRect(x + 4 + col * 7, top + 3 + row * 5, 2, 2);
+        }
       }
     }
   }
+  for (let x = 41; x <= ROOM_W - 41; x += 66) {
+    g.fillStyle = palette.shadow;
+    g.fillRect(x, 5, 2, 31);
+  }
+  g.fillStyle = palette.shadow;
+  g.fillRect(38, 35, ROOM_W - 76, 3);
+  g.fillStyle = alpha(palette.bone, 0.25);
+  g.fillRect(38, 34, ROOM_W - 76, 1);
 }
 
 function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
@@ -674,6 +691,7 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
   for (const spot of spots) {
     if (spot.kind === 'door') drawDoor(g, spot, unlocks.get(spot.door.episodeId), palette);
   }
+  drawDecor(g);
   drawDesk(g, OBJECTS.desk, palette, focused?.kind === 'desk', time, ctx.reducedMotion);
   drawPinboard(g, OBJECTS.pinboard, palette, focused?.kind === 'pinboard');
   const cabinet = spots.find((spot) => spot.kind === 'cabinet');
@@ -681,48 +699,103 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
   drawStairs(g, OBJECTS.stairs, palette, focused?.kind === 'stairs');
 }
 
+function drawDecor(g) {
+  for (const object of DECOR) drawSprite(g, object.sprite, object.x, object.y, 1);
+}
+
+function drawNightTint(g, camera, palette) {
+  g.fillStyle = alpha(palette.ink, 0.45);
+  g.fillRect(camera.x - VIEW_W / 2, camera.y - VIEW_H / 2, VIEW_W, VIEW_H);
+}
+
+function drawWarmLights(g, spots, unlocks, palette, time, reducedMotion) {
+  const flicker = reducedMotion ? 1 : 0.92 + (Math.sin(time * 2) + 1) * 0.04;
+  drawWarmPool(g, 111, 196, palette, flicker);
+  for (const x of [100, 240, 380]) drawWarmPool(g, x, 20, palette, 0.72);
+  for (const spot of spots) {
+    if (spot.kind !== 'door') continue;
+    const animation = unlocks.get(spot.door.episodeId);
+    const lit = spot.door.unlocked && (!animation || animation.started);
+    if (!lit) continue;
+    const intensity = animation ? clamp(animation.time / 0.8, 0.15, 1) : 1;
+    drawWarmPool(g, spot.x, DOOR_Y - 24, palette, intensity * 0.9);
+  }
+}
+
+function drawWarmPool(g, x, y, palette, intensity) {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = alpha(palette.paper, 0.035 * intensity);
+  g.beginPath();
+  g.ellipse(x, y, 34, 15, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = alpha(palette.paper, 0.055 * intensity);
+  g.beginPath();
+  g.ellipse(x, y, 22, 10, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = alpha(palette.paper, 0.1 * intensity);
+  g.beginPath();
+  g.ellipse(x, y, 11, 5, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 function drawDoor(g, spot, animation, palette) {
-  const x = Math.round(spot.x - 12);
-  const y = DOOR_Y - 12;
   const started = animation?.started ?? false;
   const unlocked = spot.door.unlocked && (!animation || started);
   const transom = unlocked ? (animation ? clamp(animation.time / 0.8, 0, 1) : 1) : 0;
+  const frameX = Math.round(spot.x - 24);
+  const frameY = DOOR_Y - 28;
+  const barWidth = 34;
   g.fillStyle = palette.ink;
-  g.fillRect(x - 2, y - 2, 28, 30);
+  g.fillRect(frameX - 2, frameY - 2, 52, 34);
   g.fillStyle = palette.dusk;
-  g.fillRect(x, y, 24, 28);
+  g.fillRect(frameX, frameY, 48, 30);
   g.fillStyle = palette.shadow;
-  g.fillRect(x + 3, y + 4, 18, 24);
-  g.fillStyle = transom > 0 ? alpha(palette.bone, 0.2 + transom * 0.7) : palette.ink;
-  g.fillRect(x + 5, y + 2, 14, 3);
+  g.fillRect(frameX + 4, frameY + 4, 40, 26);
+  if (!drawSprite(g, 'doorDouble', frameX, frameY + 2, 1.5)) {
+    g.fillStyle = palette.ink;
+    g.fillRect(frameX + 8, frameY + 9, 32, 21);
+    g.fillStyle = mix(palette.ink, palette.shadow, 0.8);
+    g.fillRect(frameX + 11, frameY + 11, 26, 19);
+    g.fillStyle = alpha(palette.bone, 0.16);
+    g.fillRect(frameX + 12, frameY + 13, 1, 13);
+    g.fillRect(frameX + 34, frameY + 13, 1, 13);
+  }
+  g.fillStyle = transom > 0 ? alpha(palette.paper, 0.24 + transom * 0.7) : palette.ink;
+  g.fillRect(spot.x - 8, frameY + 2, 16, 4);
+  g.fillStyle = palette.shadow;
+  g.fillRect(spot.x - 20, DOOR_Y - 1, 40, 3);
   g.fillStyle = palette.ink;
-  g.fillRect(x + 7, y + 9, 10, 19);
-  g.fillStyle = mix(palette.ink, palette.shadow, 0.8);
-  g.fillRect(x + 9, y + 11, 6, 17);
+  g.fillRect(spot.x - 17, DOOR_Y + 2, 34, 2);
   if (!unlocked) {
     g.fillStyle = palette.shadow;
-    g.fillRect(x + 1, y + 16, 22, 3);
-    g.fillRect(x + 3, y + 20, 2, 2);
-    g.fillRect(x + 19, y + 20, 2, 2);
+    g.fillRect(spot.x - barWidth / 2, DOOR_Y + 1, barWidth, 4);
+    g.fillRect(spot.x - barWidth * 0.38, DOOR_Y + 5, 3, 2);
+    g.fillRect(spot.x + barWidth * 0.38 - 3, DOOR_Y + 5, 3, 2);
   } else if (spot.door.cleared) {
     g.fillStyle = palette.signal;
-    g.fillRect(x + 19, y + 23, 2, 2);
+    g.fillRect(spot.x + spot.width / 2 - 4, DOOR_Y + 8, 2, 2);
   }
   if (animation?.started && !animation.done && spot.door.unlocked) {
     const fall = Math.max(0, (animation.time * 24) | 0);
     g.fillStyle = palette.shadow;
-    g.fillRect(x - 1, y + 16 + fall, 12, 3);
-    g.fillRect(x + 13, y + 16 + fall, 12, 3);
+    g.fillRect(spot.x - barWidth / 2, DOOR_Y + 1 + fall, barWidth / 2, 3);
+    g.fillRect(spot.x, DOOR_Y + 1 + fall, barWidth / 2, 3);
   }
+  drawDoorPlate(g, spot, frameY - 10, palette);
+}
+
+function drawDoorPlate(g, spot, y, palette) {
   g.fillStyle = palette.ink;
-  g.fillRect(x + 7, y - 9, 10, 7);
+  g.fillRect(spot.x - 7, y, 14, 9);
   g.fillStyle = palette.dusk;
-  g.fillRect(x + 8, y - 8, 8, 5);
+  g.fillRect(spot.x - 6, y + 1, 12, 7);
   g.fillStyle = palette.bone;
-  g.font = `5px ${BODY}`;
+  g.font = `7px ${BODY}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(spot.door.number), spot.x, y - 6);
+  g.fillText(String(spot.door.number), spot.x, y + 4.5);
   g.textAlign = 'left';
 }
 
@@ -730,6 +803,27 @@ function drawDesk(g, spot, palette, focused, time, reducedMotion) {
   const x = spot.x - 24;
   const y = 207;
   const flicker = reducedMotion ? 0.02 : (Math.sin(time * 2) + 1) * 0.02;
+  const chairReady = drawSprite(g, 'chair', x + 8, y + 14, 1);
+  const tableReady = drawSprite(g, 'tableWide', x + 7, y - 3, 1);
+  const candleReady = drawSprite(g, 'candle', x + 20, y - 14, 1);
+  if (tableReady) {
+    if (!chairReady) {
+      g.fillStyle = palette.shadow;
+      g.fillRect(x + 12, y + 11, 12, 5);
+      g.fillRect(x + 14, y + 16, 8, 5);
+    }
+    if (!candleReady) {
+      g.fillStyle = palette.bone;
+      g.fillRect(x + 20, y - 5, 3, 5);
+      g.fillStyle = palette.paper;
+      g.fillRect(x + 21, y - 8, 1, 3);
+    }
+    if (focused) {
+      g.fillStyle = alpha(palette.bone, 0.32);
+      g.fillRect(x + 8, y - 1, 31, 1);
+    }
+    return;
+  }
   g.fillStyle = palette.ink;
   g.fillRect(x - 1, y - 1, 50, 8);
   g.fillStyle = focused ? palette.paper : palette.shadow;
@@ -763,6 +857,13 @@ function drawDesk(g, spot, palette, focused, time, reducedMotion) {
 }
 
 function drawPinboard(g, spot, palette, focused) {
+  if (drawSprite(g, 'pinboard', spot.x - 16, spot.y - 8, 1)) {
+    if (focused) {
+      g.fillStyle = palette.signal;
+      g.fillRect(spot.x + 13, spot.y - 5, 2, 2);
+    }
+    return;
+  }
   g.fillStyle = palette.ink;
   g.fillRect(spot.x - 28, spot.y - 7, 56, 20);
   g.fillStyle = palette.shadow;
@@ -787,6 +888,19 @@ function drawPinboard(g, spot, palette, focused) {
 function drawCabinet(g, spot, palette, focused) {
   const x = spot.x - 20;
   const y = spot.y - 14;
+  if (drawSprite(g, 'cabinetTall', spot.x - 16, spot.y - 16, 2)) {
+    if (focused) {
+      g.fillStyle = alpha(palette.bone, 0.35);
+      g.fillRect(spot.x - 12, spot.y + 4, 24, 2);
+    }
+    g.fillStyle = palette.bone;
+    g.font = `4px ${BODY}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(spot.caseFile.title.slice(0, 12), spot.x, y - 4);
+    g.textAlign = 'left';
+    return;
+  }
   g.fillStyle = palette.ink;
   g.fillRect(x - 1, y - 1, 42, 30);
   g.fillStyle = focused ? palette.paper : palette.dusk;
@@ -815,6 +929,11 @@ function drawCabinet(g, spot, palette, focused) {
 function drawStairs(g, spot, palette, focused) {
   const x = spot.x - 20;
   const y = spot.y - 18;
+  if (drawSprite(g, 'ladder', spot.x - 8, spot.y - 26, 1)) {
+    g.fillStyle = focused ? palette.bone : alpha(palette.bone, 0.55);
+    g.fillRect(spot.x - 12, spot.y + 23, 24, 2);
+    return;
+  }
   g.fillStyle = palette.ink;
   g.fillRect(x - 2, y - 2, 44, 40);
   g.fillStyle = mix(palette.ink, palette.dusk, 0.36);
@@ -833,6 +952,14 @@ function drawStairs(g, spot, palette, focused) {
 }
 
 function drawPlayer(g, player, palette) {
+  if (drawSprite(
+    g,
+    'player',
+    Math.round(player.x - 8),
+    Math.round(player.y - 8 - (player.walking && Math.floor(player.walkDistance / 8) % 2 ? 1 : 0)),
+    1,
+    player.facing === 'left',
+  )) return;
   const frames = PLAYER_SPRITES[player.facing] ?? PLAYER_SPRITES.down;
   const frame = player.walking ? Math.floor(player.walkDistance / 8) % 4 : 0;
   const sprite = frames[frame];
@@ -863,7 +990,7 @@ function drawDialogueFrame(g, palette) {
   g.fillStyle = palette.ink;
   g.fillRect(6, y, VIEW_W - 12, 48);
   g.strokeStyle = palette.bone;
-  g.lineWidth = 2;
+  g.lineWidth = 1.2;
   g.strokeRect(7, y + 1, VIEW_W - 14, 46);
 }
 
@@ -875,30 +1002,43 @@ function drawDialogueText(g, dialogue, palette) {
   g.font = `19px ${BODY}`;
   g.fillStyle = palette.bone;
   g.textBaseline = 'top';
-  const wrapped = wrapText(g, visible, 290 * PIXEL_SCALE);
+  const wrapped = wrapText(g, visible, (VIEW_W - 30) * PIXEL_SCALE);
   wrapped.slice(0, 3).forEach((part, index) => g.fillText(part, x, y + index * 25));
 
   const complete = dialogue.shown >= line.length;
+  const choiceY = (VIEW_H - 18) * PIXEL_SCALE;
   if (complete && dialogue.hasChoice && dialogue.lineIndex === dialogue.lines.length - 1) {
     g.font = `bold 19px ${BODY}`;
     g.textBaseline = 'middle';
+    if (dialogue.choice === 0) drawChoiceArrow(g, 14 * PIXEL_SCALE, choiceY, palette);
     g.fillStyle = dialogue.choice === 0 ? palette.bone : alpha(palette.bone, 0.58);
-    g.fillText(`${dialogue.choice === 0 ? '>' : ' '} Open it`, 16 * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.fillText('Open it', 20 * PIXEL_SCALE, choiceY);
+    if (dialogue.choice === 1) drawChoiceArrow(g, 128 * PIXEL_SCALE, choiceY, palette);
     g.fillStyle = dialogue.choice === 1 ? palette.bone : alpha(palette.bone, 0.58);
-    g.fillText(`${dialogue.choice === 1 ? '>' : ' '} Leave it`, 130 * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.fillText('Leave it', 134 * PIXEL_SCALE, choiceY);
     g.font = `15px ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
-    g.fillText('Z / Enter', (VIEW_W - 14) * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.fillText('Z / Enter', (VIEW_W - 14) * PIXEL_SCALE, choiceY);
     g.textAlign = 'left';
   } else {
     g.font = `15px ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
     g.textBaseline = 'middle';
-    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, 166 * PIXEL_SCALE);
+    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, (VIEW_H - 14) * PIXEL_SCALE);
     g.textAlign = 'left';
   }
+}
+
+function drawChoiceArrow(g, x, y, palette) {
+  g.fillStyle = palette.bone;
+  g.beginPath();
+  g.moveTo(x, y - 6);
+  g.lineTo(x + 9, y);
+  g.lineTo(x, y + 6);
+  g.closePath();
+  g.fill();
 }
 
 function wrapText(g, value, maxWidth) {

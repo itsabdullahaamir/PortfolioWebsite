@@ -152,7 +152,7 @@ function Lightbox({ frames, index, onClose, onStep }) {
         className="absolute inset-0 cursor-default border-none bg-transparent"
       />
 
-      <div className="relative z-10 flex items-start justify-between gap-4">
+      <div className="hud-clear relative z-10 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="font-display text-xs uppercase tracking-[0.14em] text-bone/60">
             {frame.workTitle}
@@ -267,7 +267,7 @@ export default function DesignGallery() {
   return (
     <main className="night-surface relative min-h-screen bg-ink px-6 pb-20 pt-8 text-bone sm:px-10 lg:px-16">
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="hud-clear flex flex-wrap items-center gap-3">
           <Link to="/" className={ACTION}>
             <span aria-hidden="true">◂</span> {designProfile.backLabel}
           </Link>
@@ -312,7 +312,7 @@ export default function DesignGallery() {
             both ends. */}
         <nav
           aria-label="Filter"
-          className="sticky top-0 z-30 -mx-6 mt-10 flex gap-1 overflow-x-auto border-y border-bone/15 bg-ink px-6 py-2 sm:-mx-10 sm:px-10 lg:-mx-16 lg:px-16"
+          className="hud-clear sticky top-0 z-30 -mx-6 mt-10 flex gap-1 overflow-x-auto border-y border-bone/15 bg-ink px-6 py-2 sm:-mx-10 sm:px-10 lg:-mx-16 lg:px-16"
         >
           {chips.map((chip) => {
             const active = filter === chip.id;

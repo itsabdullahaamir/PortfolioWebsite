@@ -791,3 +791,7 @@ same pass (`profile/application-kit.md` and two CVs under
 already states for this fact: it lives in more than two places, so grep for
 it rather than fixing the copy you happen to be looking at.** See
 `src/data/CLAUDE.md`.
+
+## 13. Round 2 (20 Dec 2026), after the owner's second playtest
+
+Owner verdicts: code-drawn "SVG" art rejected in favour of real pixel assets; the HUD covered content; ESC should go to the previous screen; HANDS UP was trivially easy by keyboard; EVENT DAY needed a complete redesign; RUN IT should be 2.5D and Scratch-like; THE STACK needed pointer parallax, an endless mode and block growth; the PokaYoke case file needed a fun, interactive UI. Done this round: Kenney CC0 sprite packs in `public/sprites/kenney/` (licence in `public/CLAUDE.md`) behind a new `src/game/sprites.js`; the floor, HANDS UP, EVENT DAY and RUN IT redrawn with them; ESC by trail; the HUD reserve; `/case/:id` rebuilt as `CaseFileStory.jsx`. Workers: Copilot coded all six game/HUD briefs; a Claude design agent built the case file; I fixed a focused-button keyboard bug in HANDS UP and EVENT DAY and rewrote ESC's trail. Still open: the Episode Explorer and episode pages (TODO Step 6), FORTY-EIGHT HOURS art, and the owner's fun check. See `docs/TODO.md` Step 3b and the folder files.

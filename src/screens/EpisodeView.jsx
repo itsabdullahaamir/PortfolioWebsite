@@ -203,7 +203,7 @@ export default function EpisodeView() {
         />
 
         <div className="relative mx-auto w-full max-w-3xl px-6">
-          <div className="flex items-center justify-between gap-4 pt-8">
+          <div className="hud-clear flex items-center justify-between gap-4 pt-8">
             <Link to="/chapters" className={HEADER_LINK}>
               &#9666; Chapters
             </Link>

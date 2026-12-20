@@ -72,6 +72,36 @@
   }
 }
 
+:root {
+  --hud-reserve: 5.5rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --hud-reserve: 6.5rem;
+  }
+}
+
+.hud-clear {
+  padding-right: var(--hud-reserve);
+}
+
+@media (min-width: 1024px) {
+  .hud-clear-wide-reset {
+    padding-right: 0;
+  }
+}
+
+.touch-controls {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+  }
+}
+
 /* Reduced motion floor, spec section 2 rule 5 and section 7. Components
    must also check useReducedMotion() in JS for anything driven by Framer
    Motion, but this covers plain CSS transitions/animations globally. */

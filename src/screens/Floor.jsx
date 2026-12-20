@@ -38,7 +38,7 @@ const SEEN_UNLOCKED_KEY = 'tt_doors_seen_unlocked';
 export default function Floor() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { isCleared, isUnlocked, cleared, nextUnclearedId, allEpisodesCleared } = useProgress();
+  const { isCleared, isUnlocked, cleared } = useProgress();
   const [prompt, setPrompt] = useState(null);
   const promptRef = useRef(null);
 
@@ -154,7 +154,7 @@ export default function Floor() {
 
   return (
     <main className="game-surface relative flex min-h-screen flex-col bg-ink">
-      <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+      <header className="hud-clear flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <Link
           to="/"
           className="whitespace-nowrap font-body text-[10px] uppercase tracking-[0.14em] text-bone/60 underline decoration-2 underline-offset-4 hover:text-bone sm:text-xs sm:tracking-[0.2em]"
@@ -193,32 +193,61 @@ export default function Floor() {
         The prompt mirror and the control pad. Both are real DOM, both
         keyboard reachable — the canvas is scenery, this is the interface.
       */}
-      <div className="border-t-[3px] border-bone/15 bg-shadow/25 px-5 py-4">
-        <p className="min-h-[2.5rem] font-body text-sm text-bone/85">{promptLabel}</p>
+      <div className="relative border-t border-bone/35 bg-black px-4 py-3 sm:px-5">
+        <p className="min-h-[1.25rem] font-body text-[10px] uppercase leading-relaxed tracking-[0.14em] text-bone/75 sm:text-xs">
+          {promptLabel}
+        </p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-4">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-[10px] uppercase tracking-[0.12em] text-bone/60">
+            <span className="inline-flex items-center gap-1.5">
+              <KeyCap>↑↓←→</KeyCap> Move
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <KeyCap>Z / Enter</KeyCap> Interact
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <KeyCap>X</KeyCap> Back
+            </span>
+          </div>
+
+          <div
+            role="img"
+            aria-label={`${doors.filter((door) => door.unlocked).length} of ${doors.length} doors open`}
+            className="ml-auto flex shrink-0 items-center gap-1.5"
+          >
+            {doors.map((door) => (
+              <span
+                key={door.episodeId}
+                aria-hidden="true"
+                className={`relative h-3 w-2 border ${
+                  door.unlocked ? 'border-bone/70 bg-bone/20' : 'border-bone/25'
+                }`}
+              >
+                {door.unlocked ? (
+                  <span className="absolute right-px top-1/2 h-px w-px -translate-y-1/2 bg-bone/70" />
+                ) : null}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="touch-controls mt-3 items-end gap-3 bg-black/65 p-2">
           <div className="grid grid-cols-3 gap-1">
             <span />
-            <PadButton onPress={() => press('ArrowUp')} label="Walk up">▴</PadButton>
+            <PadButton onPress={() => press('ArrowUp')} label="Walk up" compact>▴</PadButton>
             <span />
-            <PadButton onPress={() => press('ArrowLeft')} label="Walk left">◂</PadButton>
-            <PadButton onPress={() => press('ArrowDown')} label="Walk down">▾</PadButton>
-            <PadButton onPress={() => press('ArrowRight')} label="Walk right">▸</PadButton>
+            <PadButton onPress={() => press('ArrowLeft')} label="Walk left" compact>◂</PadButton>
+            <PadButton onPress={() => press('ArrowDown')} label="Walk down" compact>▾</PadButton>
+            <PadButton onPress={() => press('ArrowRight')} label="Walk right" compact>▸</PadButton>
           </div>
-          <PadButton onPress={() => press('Enter')} label="Interact with the place in front of you" wide>
+          <PadButton
+            onPress={() => press('Enter')}
+            label="Interact with the place in front of you"
+            compact
+          >
             Enter
           </PadButton>
-
-          {nextUnclearedId && !allEpisodesCleared ? (
-            <p className="ml-auto font-body text-xs uppercase tracking-[0.18em] text-bone/40">
-              Next: episode {episodes.findIndex((e) => e.id === nextUnclearedId) + 1}
-            </p>
-          ) : null}
-          {allEpisodesCleared ? (
-            <p className="ml-auto font-body text-xs uppercase tracking-[0.18em] text-signal">
-              All five doors open
-            </p>
-          ) : null}
         </div>
       </div>
     </main>
@@ -239,7 +268,7 @@ function press(code) {
   window.setTimeout(() => window.dispatchEvent(up), 130);
 }
 
-function PadButton({ children, onPress, label, wide = false }) {
+function PadButton({ children, onPress, label, wide = false, compact = false }) {
   // Pointer events rather than click, so holding a direction walks
   // continuously instead of stepping once per tap.
   const held = useRef(0);
@@ -264,12 +293,25 @@ function PadButton({ children, onPress, label, wide = false }) {
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}
-      onClick={(event) => event.preventDefault()}
-      className={`select-none border border-bone/30 px-4 py-2.5 font-body text-sm font-semibold uppercase tracking-[0.1em] text-bone/85 transition-colors duration-[120ms] hover:border-bone/60 hover:text-bone ${
-        wide ? 'px-6' : ''
-      }`}
+      onClick={(event) => {
+        if (event.detail === 0) onPress();
+        event.preventDefault();
+      }}
+      className={`select-none border border-bone/30 font-body font-semibold uppercase text-bone/85 transition-colors duration-[120ms] hover:border-bone/60 hover:text-bone ${
+        compact
+          ? 'h-8 min-w-8 px-1 py-0 text-[10px] tracking-normal'
+          : 'px-4 py-2.5 text-sm tracking-[0.1em]'
+      } ${wide ? 'px-6' : ''}`}
     >
       {children}
     </button>
+  );
+}
+
+function KeyCap({ children }) {
+  return (
+    <kbd className="inline-flex min-h-5 items-center justify-center border border-bone/35 px-1 font-body text-[9px] leading-none tracking-normal text-bone/80">
+      {children}
+    </kbd>
   );
 }
