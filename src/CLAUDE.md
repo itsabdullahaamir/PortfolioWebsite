@@ -40,3 +40,7 @@ owns every word a player reads.
 ## Step 3 (20 Dec): game routes are lazy-loaded
 
 `App.jsx` loads `screens/Floor.jsx` and `screens/Play.jsx` with `React.lazy` behind a `<Suspense>` whose fallback is an empty `game-surface` `<main>` (ink, so the gutter rule in `index.css` still applies and there is no paper flash). This moved the canvas engine and all six scenes out of the main bundle (204 to 166 KB gzipped) after the Step 3 rebuilds pushed it over the 200 KB budget. A recruiter who only opens `/plain` never downloads the game. If you add a game route, lazy-load it the same way.
+
+## Step 8 (20 Dec)
+
+New lazy route `/case/:id` (`screens/CaseFile.jsx`). As with every route, it went into `PageTransition.jsx`'s `ROUTE_DEPTHS` (depth 2) and `EscapeBack.jsx`'s `parentOf()` (to `/chapters/<episodeId>`).

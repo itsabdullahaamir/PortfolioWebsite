@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSettings } from '../context/SettingsContext.jsx';
+import { caseFiles } from '../data/caseFiles.js';
 
 /**
  * Global ESC handler. Not in spec §7 — direct user request: "pressing
@@ -43,6 +44,11 @@ import { useSettings } from '../context/SettingsContext.jsx';
  * never fights a browser or OS shortcut.
  */
 function parentOf(pathname) {
+  const caseMatch = pathname.match(/^\/case\/([^/]+)\/?$/);
+  if (caseMatch) {
+    const caseFile = caseFiles.find((entry) => entry.id === caseMatch[1]);
+    return caseFile ? `/chapters/${caseFile.episodeId}` : '/chapters';
+  }
   if (pathname.startsWith('/chapters/')) return '/chapters';
   // A room on the floor escapes to the floor, not to the menu, so ESC
   // agrees with the "Leave the room" control inside Play.jsx. The floor

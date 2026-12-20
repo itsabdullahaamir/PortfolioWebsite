@@ -19,6 +19,7 @@ import DesignGallery from './screens/DesignGallery.jsx';
 // the resume never downloads the canvas engine or the five scenes.
 const Floor = lazy(() => import('./screens/Floor.jsx'));
 const Play = lazy(() => import('./screens/Play.jsx'));
+const CaseFile = lazy(() => import('./screens/CaseFile.jsx'));
 const gameFallback = <main className="game-surface min-h-screen bg-ink" />;
 
 /**
@@ -133,6 +134,7 @@ export default function App() {
                       and ESC all treat them like anywhere else. */}
                   <Route path="/floor" element={<Suspense fallback={gameFallback}><Floor /></Suspense>} />
                   <Route path="/play/:id" element={<Suspense fallback={gameFallback}><Play /></Suspense>} />
+                  <Route path="/case/:id" element={<Suspense fallback={gameFallback}><CaseFile /></Suspense>} />
                 </Route>
               </Routes>
             </ToastProvider>

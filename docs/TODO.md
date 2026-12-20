@@ -231,6 +231,9 @@ a reason to retry.
       a "who did what" stamp sheet (keeping the honest contribution
       split), the $81 trillion opener as a cold open, and "what I'd change."
       Source: `profile/` facts only, and you check the draft.
+      🚧 **PokaYoke built 20 Dec, waiting on your read** (`/case/pokayoke`).
+      You also need to supply "what I'd change", which I will not write for you.
+      CityMind and CHIP come next.
 - [ ] **Plain resume, light touch:** a "Case studies" section linking those
       pages, a real static PDF in `public/` alongside print, and tighter
       first-screen density. No change to its look.

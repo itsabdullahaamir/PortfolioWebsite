@@ -137,6 +137,7 @@ import { useSound } from '../lib/sound.js';
    level), so a future route added without touching this file gets the
    same treatment as the title screen rather than an arbitrary depth. */
 const ROUTE_DEPTHS = [
+  [/^\/case\/[^/]+/, 2],
   [/^\/chapters\/[^/]+/, 2],
   [/^\/chapters\/?$/, 1],
   [/^\/plain\/?$/, 1],

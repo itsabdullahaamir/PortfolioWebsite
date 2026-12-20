@@ -73,11 +73,24 @@ const OBJECTS = {
   },
 };
 
+const CABINET = {
+  x: 36, y: 140, bounds: { x: 16, y: 126, w: 40, h: 28 },
+  stand: { x: 66, y: 140 }, pitch: 190,
+};
+
 export function createOverworld(config) {
-  const { doors = [], startNear = null, justUnlocked = [], onPrompt = () => {} } = config;
+  const {
+    doors = [],
+    startNear = null,
+    justUnlocked = [],
+    caseFiles = [],
+    onPrompt = () => {},
+  } = config;
   const unlockIds = new Set(justUnlocked);
+  const caseFile = caseFiles[0];
   const spots = [
     ...Object.entries(OBJECTS).map(([kind, value]) => ({ kind, ...value })),
+    ...(caseFile ? [{ kind: 'cabinet', caseFile, ...CABINET }] : []),
     ...doors.map((door, index) => ({
       kind: 'door',
       door,
@@ -130,6 +143,7 @@ export function createOverworld(config) {
     if (spot.kind === 'stairs') return { kind: 'stairs', title: 'The stairs', hint: 'Episode Explorer: every episode, unlocked' };
     if (spot.kind === 'desk') return { kind: 'desk', title: 'The desk' };
     if (spot.kind === 'pinboard') return { kind: 'pinboard', title: 'The pinboard', hint: 'Identity systems and editorial design' };
+    if (spot.kind === 'cabinet') return { kind: 'cabinet', id: spot.caseFile.id, title: spot.caseFile.title };
     return {
       kind: 'door',
       episodeId: spot.door.episodeId,
@@ -187,6 +201,7 @@ export function createOverworld(config) {
     if (choice !== 0) return;
     if (spot.kind === 'desk') ctx.emit('desk', {});
     else if (spot.kind === 'pinboard') ctx.emit('design', {});
+    else if (spot.kind === 'cabinet') ctx.emit('casefile', { id: spot.caseFile.id });
     else if (spot.kind === 'stairs') ctx.emit('stairs', {});
     else if (spot.kind === 'door' && spot.door.unlocked) {
       ctx.emit('enter', { episodeId: spot.door.episodeId });
@@ -473,6 +488,7 @@ export function createOverworld(config) {
 function dialogueLines(spot) {
   if (spot.kind === 'desk') return ['The desk. The whole resume, on one page.', 'Read it?'];
   if (spot.kind === 'pinboard') return ['Pinned up: the design work.', 'Look closer?'];
+  if (spot.kind === 'cabinet') return ['A filing cabinet. One drawer is labelled POKAYOKE.', 'Open the case file?'];
   if (spot.kind === 'stairs') return ['STAIRS. Episode Explorer, every episode.', 'Every episode, no doors.', 'Go down?'];
   if (!spot.door.unlocked) {
     const next = spot.door.number - 1;
@@ -496,6 +512,7 @@ function isControlTarget(target) {
 function blocked(x, y, spots = []) {
   if (x - PLAYER_R < 10 || x + PLAYER_R > ROOM_W - 10 || y - PLAYER_R < 74 || y + PLAYER_R > ROOM_H - 10) return true;
   const objectBoxes = [...Object.values(OBJECTS).map((object) => object.bounds),
+    ...spots.filter((spot) => spot.kind === 'cabinet').map((spot) => spot.bounds),
     ...spots.filter((spot) => spot.kind === 'door').map((spot) => spot.bounds)];
   return COLLIDERS.some((box) =>
     x + PLAYER_R > box.x && x - PLAYER_R < box.x + box.w
@@ -659,6 +676,8 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
   }
   drawDesk(g, OBJECTS.desk, palette, focused?.kind === 'desk', time, ctx.reducedMotion);
   drawPinboard(g, OBJECTS.pinboard, palette, focused?.kind === 'pinboard');
+  const cabinet = spots.find((spot) => spot.kind === 'cabinet');
+  if (cabinet) drawCabinet(g, cabinet, palette, focused?.kind === 'cabinet');
   drawStairs(g, OBJECTS.stairs, palette, focused?.kind === 'stairs');
 }
 
@@ -763,6 +782,34 @@ function drawPinboard(g, spot, palette, focused) {
     g.fillStyle = palette.signal;
     g.fillRect(spot.x + 19, spot.y - 2, 3, 2);
   }
+}
+
+function drawCabinet(g, spot, palette, focused) {
+  const x = spot.x - 20;
+  const y = spot.y - 14;
+  g.fillStyle = palette.ink;
+  g.fillRect(x - 1, y - 1, 42, 30);
+  g.fillStyle = focused ? palette.paper : palette.dusk;
+  g.fillRect(x, y, 40, 28);
+  g.fillStyle = palette.shadow;
+  g.fillRect(x + 3, y + 3, 34, 21);
+  for (let drawer = 0; drawer < 3; drawer += 1) {
+    const drawerY = y + 4 + drawer * 7;
+    g.fillStyle = palette.dusk;
+    g.fillRect(x + 5, drawerY, 30, 5);
+    g.fillStyle = palette.bone;
+    g.fillRect(x + 8, drawerY + 1, 15, 1);
+    g.fillStyle = palette.shadow;
+    g.fillRect(x + 27, drawerY + 1, 4, 2);
+  }
+  g.fillStyle = palette.ink;
+  g.fillRect(x + 5, y + 25, 30, 2);
+  g.fillStyle = palette.bone;
+  g.font = `4px ${BODY}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(spot.caseFile.title.slice(0, 12), spot.x, y - 4);
+  g.textAlign = 'left';
 }
 
 function drawStairs(g, spot, palette, focused) {

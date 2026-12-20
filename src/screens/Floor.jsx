@@ -4,6 +4,7 @@ import GameCanvas from '../game/GameCanvas.jsx';
 import { createOverworld } from '../game/scenes/overworld.js';
 import { episodes } from '../data/episodes.js';
 import { getGame } from '../data/games.js';
+import { caseFiles } from '../data/caseFiles.js';
 import { useProgress } from '../context/ProgressContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 
@@ -92,7 +93,7 @@ export default function Floor() {
   }, []);
 
   const sceneFactory = useCallback(
-    () => createOverworld({ doors, startNear, onPrompt: handlePrompt, justUnlocked }),
+    () => createOverworld({ doors, startNear, onPrompt: handlePrompt, justUnlocked, caseFiles }),
     [doors, startNear, handlePrompt, justUnlocked],
   );
 
@@ -111,6 +112,8 @@ export default function Floor() {
         navigate('/plain');
       } else if (name === 'design') {
         navigate('/design');
+      } else if (name === 'casefile') {
+        navigate(`/case/${data.id}`);
       } else if (name === 'locked') {
         showToast('doorLocked');
       }
@@ -144,6 +147,7 @@ export default function Floor() {
     if (prompt.kind === 'stairs') return 'The stairs. Press Enter to open the Episode Explorer.';
     if (prompt.kind === 'desk') return 'The desk. Press Enter to read the plain resume.';
     if (prompt.kind === 'pinboard') return 'The pinboard. Press Enter to open the design work.';
+    if (prompt.kind === 'cabinet') return `The filing cabinet. The case file on ${prompt.title}.`;
     if (!prompt.unlocked) return `Episode ${prompt.number}, ${prompt.title}. Press Enter to hear why it is locked.`;
     return `Episode ${prompt.number}, ${prompt.title}. Press Enter to ${prompt.cleared ? 'replay' : 'open'} it.`;
   })();
@@ -180,7 +184,7 @@ export default function Floor() {
         <GameCanvas
           scene={sceneFactory}
           onEvent={handleEvent}
-          label="A top-down room at night with five episode doors, a desk, pinboard, and stairs. Walk with the arrow keys or tap a place; press Enter to interact."
+          label="A top-down room at night with five episode doors, a desk, pinboard, filing cabinet, and stairs. Walk with the arrow keys or tap a place; press Enter to interact."
           announce={promptLabel}
         />
       </div>

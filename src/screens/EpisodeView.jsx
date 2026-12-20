@@ -9,6 +9,7 @@ import { useToast } from '../components/ToastProvider.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { getEpisodeById, getNextEpisode } from '../data/episodes.js';
 import { getGame } from '../data/games.js';
+import { caseFiles } from '../data/caseFiles.js';
 
 /**
  * `/chapters/:id` — the episode READING view, spec section 4.3.
@@ -138,6 +139,7 @@ export default function EpisodeView() {
   }
 
   const game = getGame(episode.id);
+  const episodeCaseFiles = caseFiles.filter((caseFile) => caseFile.episodeId === episode.id);
   const span = spanFor(episode);
 
   return (
@@ -234,13 +236,26 @@ export default function EpisodeView() {
               screen degrades cleanly if a game is ever removed from the
               data. Signal use 2 of 2.
             */}
-            {game ? (
-              <Link
-                to={`/play/${episode.id}`}
-                className="mt-8 inline-flex items-center gap-2 border-2 border-signal px-6 py-3 font-display text-base uppercase tracking-wide text-signal transition-colors duration-150 hover:bg-signal hover:text-ink"
-              >
-                <span aria-hidden="true">&#9656;</span> Play this episode
-              </Link>
+            {game || episodeCaseFiles.length > 0 ? (
+              <div className="mt-8 flex flex-wrap gap-3">
+                {game ? (
+                  <Link
+                    to={`/play/${episode.id}`}
+                    className="inline-flex items-center gap-2 border-2 border-signal px-6 py-3 font-display text-base uppercase tracking-wide text-signal transition-colors duration-150 hover:bg-signal hover:text-ink"
+                  >
+                    <span aria-hidden="true">&#9656;</span> Play this episode
+                  </Link>
+                ) : null}
+                {episodeCaseFiles.map((caseFile) => (
+                  <Link
+                    key={caseFile.id}
+                    to={`/case/${caseFile.id}`}
+                    className="inline-flex items-center gap-2 border-2 border-bone/45 px-6 py-3 font-display text-base uppercase tracking-wide text-bone/80 transition-colors duration-150 hover:border-bone hover:text-bone"
+                  >
+                    <span aria-hidden="true">▤</span> Open case file: {caseFile.title}
+                  </Link>
+                ))}
+              </div>
             ) : null}
           </header>
         </div>

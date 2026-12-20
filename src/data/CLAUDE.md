@@ -171,3 +171,7 @@ passes.
 ## Step 2 (20 Dec): three new fields in `games.js`
 
 `material` (`paper`/`chalk`/`tape`/`wood`/`blueprint`, which texture the game's cards use), `howTo` (how to play, in the game's voice), and `ranks` (`{ min, label }` titles for the PLAYER's run). **`howTo` and `ranks` may describe only the mechanic and the player, never the site owner.** They are game copy, not record copy, and that is the only reason they can be playful. A rank that reads like his credential (for example "Dean's List") is out.
+
+## Step 8 (20 Dec): `caseFiles.js`, DRAFT awaiting the owner
+
+New file. Exports `caseFiles` and `getCaseFile(id)`, the content behind `/case/:id`. One entry so far, **PokaYoke**, written by Claude (not a worker, because it is honesty-sensitive) from `profile/competitions.md`. Fields: `code`, `title`, `tagline`, `result`, `meta[]`, `coldOpen[]` (the $81 trillion opening), `problem`, `diagram[]` (the six architecture nodes with `feeds` arrows and a `detail` each), `roles[]` (who did what, the documented split: Abdullah framing/plan/eval/SOPs/adversarial testing/pitch, Ibtasaam backend/agent/deploy, Rayyan UI and the name), `decisions[]`, and `changes[]`. **`changes` is deliberately empty**, because no source exists for "what I'd change" and it must come from the owner. **The measured commit count from `profile/` is deliberately NOT on the page:** that file is local-only for a reason, and the public page states roles, not a ledger. Do not upgrade any role line. CityMind and CHIP case files are still to come (TODO Step 8).

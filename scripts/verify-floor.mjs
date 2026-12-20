@@ -148,6 +148,7 @@ function makeRun(config = {}) {
       ctx.prompt = payload;
     },
     justUnlocked: config.justUnlocked ?? [],
+    caseFiles: config.caseFiles ?? [],
   });
   scene.init(ctx);
   return { scene, ctx, input, events, prompts, sounds };
@@ -217,6 +218,12 @@ const keyboardCases = [
     walk: [['ArrowRight', 71], ['ArrowUp', 56]],
   },
   {
+    label: 'beside filing cabinet',
+    kind: 'cabinet',
+    code: 'Enter',
+    walk: [['ArrowLeft', 90], ['ArrowUp', 80], ['ArrowLeft', 5]],
+  },
+  {
     label: 'below door facing up',
     kind: 'door',
     code: 'Space',
@@ -232,7 +239,9 @@ const keyboardCases = [
 
 const keyboardPromptKinds = new Set();
 for (const testCase of keyboardCases) {
-  const keyboard = makeRun();
+  const keyboard = makeRun({
+    caseFiles: testCase.kind === 'cabinet' ? [{ id: 'pokayoke', title: 'POKAYOKE' }] : [],
+  });
   for (const [code, frames] of testCase.walk) holdCode(keyboard, code, frames);
   const prompt = keyboard.ctx.prompt;
   if (prompt?.kind) keyboardPromptKinds.add(prompt.kind);
@@ -244,6 +253,17 @@ for (const testCase of keyboardCases) {
   if (testCase.kind === 'door') {
     check('keyboard action emits locked once without entering', keyboard.events.filter((event) =>
       event.name === 'locked').length === 1 && keyboard.events.every((event) => event.name !== 'enter'));
+  } else if (testCase.kind === 'cabinet') {
+    tick(keyboard, 100);
+    pressCode(keyboard, testCase.code);
+    pressCode(keyboard, testCase.code);
+    tick(keyboard, 100);
+    pressCode(keyboard, testCase.code);
+    pressCode(keyboard, testCase.code);
+    check('keyboard dialogue choice emits casefile', keyboard.events.some((event) => event.name === 'casefile'));
+    const casefileEvents = keyboard.events.filter((event) => event.name === 'casefile');
+    check('cabinet casefile event carries the configured id exactly once', casefileEvents.length === 1
+      && casefileEvents[0].data.id === 'pokayoke');
   } else {
     tick(keyboard, 100);
     pressCode(keyboard, testCase.code);
@@ -274,7 +294,7 @@ hold(wall, 'down', 60);
 check('player can move away after reaching the north wall', wall.ctx.prompt === null);
 wall.scene.dispose(wall.ctx);
 
-check('onPrompt reports stairs, desk, pinboard and door', ['desk', 'stairs', 'pinboard', 'door'].every((kind) =>
+check('onPrompt reports stairs, desk, pinboard, cabinet and door', ['desk', 'stairs', 'pinboard', 'cabinet', 'door'].every((kind) =>
   keyboardPromptKinds.has(kind)));
 
 const openDoor = makeRun({

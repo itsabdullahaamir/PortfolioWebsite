@@ -4,6 +4,7 @@ import { useReducedMotion } from 'framer-motion';
 import DossierEntry from '../components/DossierEntry.jsx';
 import { episodes, PLAIN_SECTIONS } from '../data/episodes.js';
 import { profile } from '../data/profile.js';
+import { caseFiles } from '../data/caseFiles.js';
 import { useToast } from '../components/ToastProvider.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 
@@ -584,6 +585,20 @@ export default function PlainResume() {
             >
               ◧ Design work (TEDx)
             </Link>
+            <div className="dossier-chrome flex flex-col gap-2">
+              <p className="font-body text-xs uppercase tracking-[0.12em] text-ink/55">
+                Case studies
+              </p>
+              {caseFiles.map((caseFile) => (
+                <Link
+                  key={caseFile.id}
+                  to={`/case/${caseFile.id}`}
+                  className="font-body text-xs uppercase tracking-[0.12em] text-ink/70 underline decoration-ink/30 underline-offset-4 hover:text-ink"
+                >
+                  ◧ Case file: {caseFile.title}
+                </Link>
+              ))}
+            </div>
             <Link
               to="/"
               className="dossier-chrome font-body text-xs uppercase tracking-[0.12em] text-ink/70 underline decoration-ink/30 underline-offset-4 hover:text-ink"
