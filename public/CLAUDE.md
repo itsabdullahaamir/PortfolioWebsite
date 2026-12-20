@@ -36,3 +36,13 @@ an open question in spec §10, not yet decided.
 ## Asset licences for the game floor (Step 5, 20 Dec)
 
 No third-party sprites or tiles are used. Every sprite, tile and the dialogue box on `/floor` is drawn in code in `src/game/scenes/overworld.js`, from the site's own palette tokens. If a CC0 pack is ever added, list it here with its source URL and licence.
+
+## Round 2 (20 Dec): `sprites/kenney/`, CC0 pixel art
+
+Real pixel sprites for the game surface, replacing code-drawn art on the owner's instruction. All four packs are by Kenney (kenney.nl) and are **CC0 1.0 (public domain)**; each pack's own `License.txt` was read and says so. kenney.nl itself refuses non-browser downloads, so the identical zips were taken from Kenney's official OpenGameArt mirrors. About 516 KB in total, served as static files (not in the JS bundle), loaded only on game routes.
+- `dungeon.png`: Tiny Dungeon (packed, 16px tiles, 12x11): characters, floors, walls, doors.
+- `indoor.png`: Roguelike Indoor (16px + 1px margin, step 17, 27x18): furniture.
+- `town.png`: Tiny Town (packed).
+- `onebit.png`: 1-Bit Pack (colored, transparent, packed, 48 columns): icons.
+- `iso/cityTiles_sheet.png` + `.xml`, `iso/cityDetails_sheet.png` + `.xml`: Isometric City, used by RUN IT.
+Frame names live in `src/game/sprites.js`; labelled contact sheets for picking frames are in `docs/sprite-grids/`. Credit is not legally required under CC0, but the packs are named here so the source stays on record.
