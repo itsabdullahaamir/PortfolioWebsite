@@ -57,6 +57,17 @@
  *              had to do with the person. If you add a sixth game and
  *              cannot write this line, the mechanic is wrong, not the
  *              copy.
+ *   material   surface texture key matching a `.material-<material>`
+ *              class in src/styles/textures.css: 'paper' | 'wood' |
+ *              'chalk' | 'tape' | 'blueprint'.
+ *   howTo      1-2 short sentences of how to play, in the game's own
+ *              voice (arcade cabinet card tone). Describes only the
+ *              mechanic -- never a fact about the site owner.
+ *   ranks      array of 3-4 `{ min, label }` entries ordered highest
+ *              `min` first, where `min` is a 0..1 fraction of lines
+ *              uncovered. Labels are playful titles for the player's
+ *              run inside the game's world, never claims about the
+ *              site owner.
  *   beats      revealed IN ORDER, one per success event. The scene
  *              decides what a "success" is; it emits
  *              ctx.emit('reveal', { index }) and this array supplies the
@@ -67,12 +78,20 @@ export const games = [
   {
     episodeId: 'education',
     kind: 'stack',
+    material: 'paper',
     title: 'THE STACK',
     verb: 'Timing',
     brief: 'A block swings across the top. Drop it on the one below.',
+    howTo: 'Drop each swinging block onto the one below. Any overhang shears off and narrows the next floor.',
     controls: { pointer: 'Tap to drop', key: 'Space to drop' },
     goal: 'Stack all eight. Overhang narrows the next block; miss the tower entirely three times and it stops.',
     why: 'The tower you stack is the transcript: one block per result, in the order they were earned. Nothing here is a score; every row is a line off the record.',
+    ranks: [
+      { min: 1, label: 'Topped out' },
+      { min: 0.65, label: 'Upper storeys' },
+      { min: 0.3, label: 'Halfway up' },
+      { min: 0, label: 'Foundations only' },
+    ],
     beats: [
       { label: 'O LEVELS', text: 'Seven A*, two A. Third at an interschool poetry competition.' },
       { label: 'A LEVELS', text: 'One A*, two A, and a finalist run at PakCrypt.' },
@@ -88,12 +107,20 @@ export const games = [
   {
     episodeId: 'teaching',
     kind: 'handsUp',
+    material: 'chalk',
     title: 'HANDS UP',
     verb: 'Triage',
     brief: 'Hands go up across the hall. Reach one before it drops.',
+    howTo: 'Hands keep popping up across the rows. Pick one and reach it before it drops back down.',
     controls: { pointer: 'Tap a raised hand', key: 'Arrows to aim, Space to answer' },
     goal: 'Answer 12 before 6 give up. More hands go up than one person can reach, which is the job.',
     why: 'Every hand you reach is a course taught or a research thread picked up. The hands you cannot reach are not padding; they are what a hundred students in one room actually costs.',
+    ranks: [
+      { min: 1, label: 'Full house' },
+      { min: 0.65, label: 'Held the room' },
+      { min: 0.3, label: 'Front row only' },
+      { min: 0, label: 'Bell just rang' },
+    ],
     beats: [
       { label: 'AUG 2025', text: 'Teaching assistant, Programming Fundamentals.' },
       { label: 'THEN TWO MORE', text: 'Object Oriented Programming, and Discrete Structures.' },
@@ -109,12 +136,20 @@ export const games = [
   {
     episodeId: 'leadership',
     kind: 'eventDay',
+    material: 'tape',
     title: 'EVENT DAY',
     verb: 'Management',
     brief: 'Four things are failing at different speeds. Top up whichever is worst.',
+    howTo: 'Four meters drain at once while the clock runs. Work whichever gauge is closest to empty.',
     controls: { pointer: 'Tap a meter to work it', key: '1-4 or arrows, Space to work' },
     goal: 'Get to the end of the day with all four still standing. You will not keep them all full.',
     why: 'Each meter is a real society, event or community. Topping one up means letting another slide, which is the honest shape of holding four roles at once.',
+    ranks: [
+      { min: 1, label: 'Doors stayed open' },
+      { min: 0.65, label: 'Duct tape and nerves' },
+      { min: 0.3, label: 'Behind the curtain' },
+      { min: 0, label: 'Mic check failed' },
+    ],
     beats: [
       { label: 'THE SOCIETY', text: 'Joined FAST Outreach & Engagement Society on the social media team.' },
       { label: 'PRESIDENT', text: 'A year later, leading it for the 2026-27 tenure. Ran Executive Council hiring.' },
@@ -131,12 +166,20 @@ export const games = [
   {
     episodeId: 'competitions',
     kind: 'fortyEight',
+    material: 'wood',
     title: 'FORTY-EIGHT HOURS',
     verb: 'Endurance',
     brief: 'Hold to climb, release to fall. Get through the night.',
+    howTo: 'Hold to climb, let go to drop, and thread every gap. Stay airborne long enough to reach the lit tower.',
     controls: { pointer: 'Hold anywhere', key: 'Hold Space' },
     goal: 'Reach hour 48, then the lit tower past it. First place is on the board now.',
     why: 'Each hour survived is a competition entry, in the order they happened. The lit tower at the end is the national final, and it is the one that was actually won.',
+    ranks: [
+      { min: 1, label: 'Lit the tower' },
+      { min: 0.65, label: 'Still up at dawn' },
+      { min: 0.3, label: 'Second pot of coffee' },
+      { min: 0, label: 'Lights out early' },
+    ],
     beats: [
       { label: 'HOUR 0', text: 'PakCrypt, 2023. Three national rounds. First time competing against anyone outside school.' },
       { label: 'HOUR 6', text: 'Fourth at the n8n hackathon S&P Global ran at FAST-NUCES. First of six in one year.' },
@@ -153,12 +196,20 @@ export const games = [
   {
     episodeId: 'projects',
     kind: 'runIt',
+    material: 'blueprint',
     title: 'RUN IT',
     verb: 'Programming',
     brief: 'Write a short program, press RUN, and watch it execute.',
+    howTo: 'Load commands into the slots, hit run, and watch the runner execute them. Fix the line that misses the flag.',
     controls: { pointer: 'Tap a slot to change it, tap RUN', key: 'Arrows to set, Space to run' },
     goal: 'Get the runner to the flag on each of eight courses. A bad instruction fails in place and tells you which one it was.',
     why: 'Every level is a project: you write it, it breaks somewhere specific, you fix the one line that was wrong and run it again. That loop is what building these actually was.',
+    ranks: [
+      { min: 1, label: 'Clean run' },
+      { min: 0.65, label: 'Mostly green' },
+      { min: 0.3, label: 'One bug short' },
+      { min: 0, label: 'Off the grid' },
+    ],
     beats: [
       { label: 'CITYMIND', text: 'Five AI algorithms sharing a single live city graph.' },
       { label: 'LAYOUT', text: 'A constraint-satisfaction solver places the city.' },

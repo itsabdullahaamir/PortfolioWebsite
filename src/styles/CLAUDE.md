@@ -48,3 +48,7 @@ the same change.
   transitions can honor the in-app Settings motion toggle too — see that
   file and `../components/AmbientLayer.jsx` for why a media query alone
   can't do this.
+
+## Step 2 (20 Dec): material textures
+
+`textures.css` gained `.material-paper`, `.material-wood`, `.material-chalk`, `.material-tape` and `.material-blueprint`: an inline-SVG noise or line pattern over a token background, each under 600 bytes, each also setting a readable text `color`. Used by the game shell's cards (`../components/game/`).

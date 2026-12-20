@@ -1,86 +1,163 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import GameCanvas from '../game/GameCanvas.jsx';
 import { createScene } from '../game/scenes/index.js';
 import { getGame, gameOrder } from '../data/games.js';
 import { getEpisodeById } from '../data/episodes.js';
 import { useProgress } from '../context/ProgressContext.jsx';
+import TitleScreen from '../components/game/TitleScreen.jsx';
+import RevealObject from '../components/game/RevealObject.jsx';
+import JournalOverlay from '../components/game/JournalOverlay.jsx';
+import ResultsView from '../components/game/ResultsView.jsx';
+import { getMaterialMeta, useGameReducedMotion } from '../components/game/material.js';
 
 /**
- * `/play/:id` -- the shared chrome around every minigame.
+ * `/play/:id` -- the shared shell around every minigame.
  *
- * The five scene modules render a game and emit events. Everything
- * around the game -- the brief card, the record of what you have
- * uncovered, the results card, the escape hatches -- lives here, once,
- * so the five games stay consistent and a new one is a scene file and a
- * games.js entry, nothing more.
+ * The five scene modules under `src/game/scenes/` render the games and
+ * emit events (`reveal`, `progress`, `done`). All chrome around them
+ * lives here and in `src/components/game/*`, styled in each game's
+ * assigned material surface (`paper`, `wood`, `chalk`, `tape`, or
+ * `blueprint`).
  *
- * THE THREE STATES
- *   brief    what this game is, WHAT PART OF THE RESUME it is, how it is
- *            played, and the whole list of what it will uncover. Shown
- *            before the canvas mounts, so nobody is dropped into a
- *            mechanic they have not been told about.
- *   playing  canvas + the record column, which lists every line of the
- *            record from the first second and fills them in as they land.
- *   results  the outro, the full record, and the ways onward.
- *
- * WHY THE RESUME IS ON SCREEN THE WHOLE TIME
- * Reported live: "it's like we are MORE indulged into the game that the
- * Resume is BARELY JUST NOT THERE." That was true, and it was this
- * file's fault rather than the scenes'. The record column used to start
- * empty ("Nothing yet. Play to fill it.") and grow, so for the first
- * thirty seconds of every game there was literally no resume on screen,
- * and the brief card never said what the mechanic had to do with the
- * person. Three fixes, all here:
- *
- *   1. `game.why` (new field in games.js) states the metaphor in plain
- *      words -- what you are handling while you play -- on the brief
- *      card and again on the results card.
- *   2. The record column is PRE-SEEDED with every beat's label, dim,
- *      from before the first frame. The shape of the episode is visible
- *      immediately and the game fills it in; the resume is the thing
- *      being worked on, not a reward for finishing.
- *   3. The results card prints the FULL record, including the lines a
- *      short run did not reach. A run that ends early may cost you the
- *      door; it may never cost you the content (root CLAUDE.md section 6
- *      rules 1 and 2).
- *
- * WHY THE ESCAPE HATCHES ARE ALWAYS ON SCREEN
- * "Read it straight" (to /chapters/:id) is present in all three states,
- * not tucked into a menu. The game is a way to read this episode, never
- * the way. The results card additionally offers the next door after a
- * failed run, so a visitor who cannot beat a minigame is never walled
- * off from the rest of the floor.
- *
- * WHY THE PLAYING LAYOUT IS HEIGHT-BOUND
- * Reported live: "in level 3 the screen goes into scrollable at the end."
- * The record column's list has no height of its own, so once eight beats
- * had landed the aside grew past the viewport and took the whole page
- * with it -- the canvas scrolled out from under the player mid-game. The
- * playing layout is now exactly one viewport tall on `lg` with the list
- * scrolling INSIDE the column (`min-h-0`, which a flex child needs
- * before `overflow-y-auto` will do anything).
+ * THE THREE PHASES
+ *   brief    The real canvas mounts full-screen behind a blur/dim filter,
+ *            rendered once and paused. A tilted material title card sits
+ *            on top with the distressed display title, `game.howTo`,
+ *            hand-drawn control hints, and `game.why`, above a pulsing
+ *            start prompt. Beat labels are withheld so reveals stay a
+ *            surprise until play. Starting bumps `runKey` so a fresh
+ *            engine mounts and the starting keypress never leaks in.
+ *   playing  Full-viewport (`h-[100dvh] overflow-hidden`) canvas with a
+ *            thin progress bar at the top and a Journal button tucked
+ *            clear of the Now Playing badge at the top right. Revealed
+ *            beats queue one at a time as physical reveal cards that
+ *            hold ~1.8s and fly into the Journal (static hold under
+ *            reduced motion). Opening the Journal pauses the canvas in a
+ *            modal dialog and intercepts Escape in the capture phase so
+ *            the app's global EscapeBack listener stays on the room.
+ *   results  Fixed scrollable overlay showing a material scorecard
+ *            (outcome, score, localStorage best in `tt_best_<id>`, rank,
+ *            stat, `game.outro`, `game.why`, primary RETRY button,
+ *            manila-folder link to `/chapters/:id`, and escape hatches)
+ *            beside an open journal that prints EVERY beat with full
+ *            text -- unreached lines included. The game may be lost; the
+ *            resume may never be locked.
  */
+
+function readBestScore(episodeId) {
+  try {
+    const raw = localStorage.getItem(`tt_best_${episodeId}`);
+    if (raw === null || raw === '') return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBestScore(episodeId, value) {
+  try {
+    localStorage.setItem(`tt_best_${episodeId}`, String(value));
+  } catch {
+    /* storage unavailable or quota exceeded -- non-fatal */
+  }
+}
+
 export default function Play() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { clearEpisode, isCleared } = useProgress();
+  const { clearEpisode } = useProgress();
+  const reducedMotion = useGameReducedMotion();
 
   const game = useMemo(() => getGame(id), [id]);
   const episode = useMemo(() => getEpisodeById(id), [id]);
+  const mat = getMaterialMeta(game?.material);
 
   const [phase, setPhase] = useState('brief');
   const [revealed, setRevealed] = useState([]);
+  const [journalCount, setJournalCount] = useState(0);
+  const [revealQueue, setRevealQueue] = useState([]);
+  const [activeReveal, setActiveReveal] = useState(null);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalBumping, setJournalBumping] = useState(false);
   const [progress, setProgress] = useState(0);
   const [outcome, setOutcome] = useState(null);
   const [stat, setStat] = useState('');
+  const [scoreInfo, setScoreInfo] = useState({ score: 0, best: 0, isNewBest: false });
   const [attempts, setAttempts] = useState(0);
   const [latest, setLatest] = useState(null);
+  const [briefFrozen, setBriefFrozen] = useState(false);
 
-  // A factory identity that only changes when we actually want a fresh
-  // game. GameCanvas rebuilds the engine when `scene` changes, so a
-  // stable reference is what stops a parent re-render from restarting a
-  // run mid-play.
+  const phaseRef = useRef('brief');
+  const revealedRef = useRef([]);
+  const revealSeqRef = useRef(0);
+  const journalBtnRef = useRef(null);
+  const bumpTimerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(bumpTimerRef.current), []);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  // Reset cleanly if route param changes without unmounting Play.
+  useEffect(() => {
+    phaseRef.current = 'brief';
+    revealedRef.current = [];
+    setPhase('brief');
+    setRevealed([]);
+    setJournalCount(0);
+    setRevealQueue([]);
+    setActiveReveal(null);
+    setJournalOpen(false);
+    setProgress(0);
+    setOutcome(null);
+    setStat('');
+    setScoreInfo({ score: 0, best: 0, isNewBest: false });
+    setAttempts(0);
+    setLatest(null);
+    setBriefFrozen(false);
+  }, [id]);
+
+  // Let GameCanvas paint its resized first frame during `brief`, then
+  // pause it immediately. Because GameCanvas calls setScene() before
+  // start()'s resize(), mounting straight with paused={true} would leave
+  // a blank cleared canvas until the next resize.
+  useEffect(() => {
+    if (phase !== 'brief') return undefined;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    const freezeAfterPaint = () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      setBriefFrozen(false);
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setBriefFrozen(true));
+      });
+    };
+
+    freezeAfterPaint();
+    window.addEventListener('resize', freezeAfterPaint);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.removeEventListener('resize', freezeAfterPaint);
+    };
+  }, [phase, id]);
+
+  // Pull the next queued reveal card whenever none is currently showing.
+  useEffect(() => {
+    if (phase !== 'playing' || journalOpen) return;
+    if (!activeReveal && revealQueue.length > 0) {
+      setActiveReveal(revealQueue[0]);
+      setRevealQueue((prev) => prev.slice(1));
+    }
+  }, [activeReveal, journalOpen, phase, revealQueue]);
+
+  // Factory identity only changes when we intentionally want a fresh run.
   const [runKey, setRunKey] = useState(0);
   const sceneFactory = useCallback(
     () =>
@@ -94,22 +171,75 @@ export default function Play() {
 
   const handleEvent = useCallback(
     (name, data) => {
+      // Ignore init() emissions from the blurred brief backdrop engine.
+      if (phaseRef.current !== 'playing') return;
+
       if (name === 'reveal') {
         const beat = game.beats[data.index];
         if (!beat) return;
-        setRevealed((prev) => (prev.some((b) => b.label === beat.label) ? prev : [...prev, beat]));
+        if (revealedRef.current.some((b) => b.label === beat.label)) return;
+        const nextRevealed = [...revealedRef.current, beat];
+        revealedRef.current = nextRevealed;
+        setRevealed(nextRevealed);
         setLatest(beat);
+        revealSeqRef.current += 1;
+        const entry = { id: revealSeqRef.current, beat };
+        setRevealQueue((prev) => [...prev, entry]);
       } else if (name === 'progress') {
         setProgress(data.value ?? 0);
       } else if (name === 'done') {
+        const finalCount = revealedRef.current.length;
+        const score = Number.isFinite(data.score) ? data.score : finalCount;
+        const prevBest = readBestScore(id);
+        const best = prevBest === null ? score : Math.max(prevBest, score);
+        const isNewBest = score > 0 && (prevBest === null || score > prevBest);
+        writeBestScore(id, best);
+
+        phaseRef.current = 'results';
         setOutcome(data.outcome);
         setStat(data.stat ?? '');
+        setScoreInfo({ score, best, isNewBest });
+        setJournalCount(finalCount);
+        setRevealQueue([]);
+        setActiveReveal(null);
+        setJournalOpen(false);
         setPhase('results');
         if (data.outcome === 'win') clearEpisode(id);
       }
     },
     [game, clearEpisode, id],
   );
+
+  const handleRevealArrive = useCallback(() => {
+    setJournalCount((prev) => Math.min(revealedRef.current.length, prev + 1));
+    if (reducedMotion) return;
+    setJournalBumping(true);
+    clearTimeout(bumpTimerRef.current);
+    bumpTimerRef.current = setTimeout(() => setJournalBumping(false), 320);
+  }, [reducedMotion]);
+
+  const handleRevealDone = useCallback((doneId) => {
+    setActiveReveal((prev) => (prev && prev.id === doneId ? null : prev));
+  }, []);
+
+  const openJournal = useCallback(() => {
+    // Flush any pending reveal cards so every unlocked beat is readable
+    // right away inside the opened journal.
+    setRevealQueue([]);
+    setActiveReveal(null);
+    setJournalCount(revealedRef.current.length);
+    setJournalOpen(true);
+  }, []);
+
+  const closeJournal = useCallback(() => {
+    setJournalOpen(false);
+    // Hand focus back to the GAME, not the trigger: Space is every game's
+    // main key, and a focused journal button turns the next Space press
+    // into "reopen the journal" (found playtesting THE STACK in Chrome).
+    // The engine listens on window and skips keys aimed at buttons, so
+    // a blurred page is what puts the keyboard back on the game.
+    requestAnimationFrame(() => document.activeElement?.blur?.());
+  }, []);
 
   if (!game || !episode) {
     return (
@@ -123,9 +253,18 @@ export default function Play() {
   }
 
   const startRun = () => {
+    phaseRef.current = 'playing';
+    revealedRef.current = [];
     setRevealed([]);
+    setJournalCount(0);
+    setRevealQueue([]);
+    setActiveReveal(null);
+    setJournalOpen(false);
+    setJournalBumping(false);
+    clearTimeout(bumpTimerRef.current);
     setProgress(0);
     setOutcome(null);
+    setStat('');
     setLatest(null);
     setAttempts((n) => n + 1);
     setRunKey((n) => n + 1);
@@ -138,48 +277,112 @@ export default function Play() {
   })();
 
   const isRevealed = (beat) => revealed.some((b) => b.label === beat.label);
+  const canvasPaused =
+    phase === 'brief' ? briefFrozen : phase === 'results' || journalOpen;
 
   return (
-    <main className="game-surface relative min-h-screen bg-ink">
-      {phase === 'brief' ? (
-        <BriefCard game={game} episode={episode} onStart={startRun} cleared={isCleared(id)} />
-      ) : null}
-
-      {phase !== 'brief' ? (
-        <div className="flex min-h-screen flex-col lg:h-screen lg:min-h-0 lg:flex-row lg:overflow-hidden">
-          <div className="relative min-h-[52vh] flex-1 lg:min-h-0">
-            <GameCanvas
-              scene={sceneFactory}
-              onEvent={handleEvent}
-              paused={phase === 'results'}
-              label={`${game.title}. ${game.brief} ${game.controls.key}.`}
-              announce={latest ? `${latest.label}. ${latest.text}` : ''}
-            />
-            <ProgressBar value={progress} />
-            {latest && phase === 'playing' ? <RevealFlash beat={latest} /> : null}
-          </div>
-
-          <RecordColumn
-            game={game}
-            episode={episode}
-            isRevealed={isRevealed}
-            count={revealed.length}
-            episodeId={id}
-            onLeave={() => navigate('/floor')}
+    <main className="game-surface relative h-[100dvh] w-full overflow-hidden bg-ink">
+      {/* Full-screen canvas layer: blurred & paused behind the brief title
+          card, crisp and interactive during play, paused behind results. */}
+      <div
+        aria-hidden={phase === 'brief' ? 'true' : undefined}
+        className={`absolute inset-0 ${phase === 'brief' ? 'pointer-events-none overflow-hidden' : ''}`}
+      >
+        <div
+          className="relative h-full w-full"
+          style={
+            phase === 'brief'
+              ? { filter: 'blur(6px) brightness(0.45)', transform: 'scale(1.04)' }
+              : undefined
+          }
+        >
+          <GameCanvas
+            scene={sceneFactory}
+            onEvent={handleEvent}
+            paused={canvasPaused}
+            label={`${game.title}. ${game.howTo} ${game.controls.key}.`}
+            announce={latest ? `${latest.label}. ${latest.text}` : ''}
           />
         </div>
+      </div>
+
+      {/* Brief title screen */}
+      {phase === 'brief' ? (
+        <TitleScreen
+          game={game}
+          episode={episode}
+          reducedMotion={reducedMotion}
+          onStart={startRun}
+        />
       ) : null}
 
+      {/* Playing HUD: progress bar, journal button, queued reveal cards */}
+      {phase === 'playing' ? (
+        <>
+          <ProgressBar value={progress} />
+
+          {/* Offset below the fixed top-right Now Playing music badge */}
+          <motion.button
+            ref={journalBtnRef}
+            type="button"
+            onClick={openJournal}
+            aria-label={`Open journal (${journalCount} of ${game.beats.length} found)`}
+            initial={false}
+            animate={
+              reducedMotion || !journalBumping
+                ? { scale: 1 }
+                : { scale: 1.16 }
+            }
+            transition={{ duration: reducedMotion ? 0 : 0.16, ease: 'easeOut' }}
+            className={`fixed right-4 top-[5.75rem] z-20 flex items-center gap-2 border-2 px-3 py-1.5 shadow-[4px_4px_0_var(--ink)] sm:right-8 sm:top-[6.25rem] ${mat.className} ${mat.border}`}
+          >
+            <span className="font-body text-xs font-bold uppercase tracking-[0.16em]">Journal</span>
+            <span
+              className={`border-l pl-2 font-body text-xs font-bold tabular-nums ${mat.rule}`}
+            >
+              {journalCount}/{game.beats.length}
+            </span>
+          </motion.button>
+
+          {activeReveal && !journalOpen ? (
+            <RevealObject
+              key={activeReveal.id}
+              item={activeReveal}
+              material={game.material}
+              journalButtonRef={journalBtnRef}
+              reducedMotion={reducedMotion}
+              onArrive={handleRevealArrive}
+              onDone={handleRevealDone}
+            />
+          ) : null}
+
+          {journalOpen ? (
+            <JournalOverlay
+              game={game}
+              episode={episode}
+              isRevealed={isRevealed}
+              revealedCount={revealed.length}
+              onClose={closeJournal}
+            />
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Results scorecard + open journal */}
       {phase === 'results' ? (
-        <ResultsCard
+        <ResultsView
           game={game}
           episode={episode}
           isRevealed={isRevealed}
           count={revealed.length}
           outcome={outcome}
           stat={stat}
+          score={scoreInfo.score}
+          best={scoreInfo.best}
+          isNewBest={scoreInfo.isNewBest}
           attempts={attempts}
           nextId={nextId}
+          reducedMotion={reducedMotion}
           onReplay={startRun}
           onUnlockAnyway={() => {
             clearEpisode(id);
@@ -191,299 +394,13 @@ export default function Play() {
   );
 }
 
-/**
- * The brief. Answers, in this order: which episode of the resume is
- * this, what does the mechanic stand for, how do I play it, what will I
- * learn, and how do I skip straight to reading it.
- *
- * The "what this uncovers" list is deliberately the beat LABELS and not
- * their text: enough to see the shape of the episode and decide whether
- * to play, not so much that playing is pointless.
- */
-function BriefCard({ game, episode, onStart, cleared }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center px-6 py-16">
-      <div className="w-full max-w-xl border border-bone/30 bg-shadow/40 p-6 sm:p-8">
-        <p className="font-body text-xs uppercase tracking-[0.28em] text-bone/50">
-          Episode {episode.number} · {episode.title}
-        </p>
-        <h1 className="mt-2 font-display text-2xl uppercase leading-none text-signal">{game.title}</h1>
-        <p className="mt-1 font-body text-sm text-bone/55">{episode.subtitle}</p>
-
-        <p className="mt-5 border-l-[3px] border-bone/25 pl-4 font-body text-base leading-snug text-bone/85">
-          {game.why}
-        </p>
-
-        <dl className="mt-6 space-y-3 border-t border-bone/15 pt-5">
-          <div>
-            <dt className="font-body text-xs uppercase tracking-[0.2em] text-bone/45">
-              How it plays · {game.verb}
-            </dt>
-            <dd className="mt-1 font-body text-sm text-bone/80">{game.brief}</dd>
-          </div>
-          <div>
-            <dt className="font-body text-xs uppercase tracking-[0.2em] text-bone/45">Goal</dt>
-            <dd className="mt-1 font-body text-sm text-bone/80">{game.goal}</dd>
-          </div>
-          <div>
-            <dt className="font-body text-xs uppercase tracking-[0.2em] text-bone/45">Controls</dt>
-            <dd className="mt-1 font-body text-sm text-bone/80">
-              {game.controls.key} · {game.controls.pointer}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="mt-6 border-t border-bone/15 pt-5">
-          <p className="font-body text-xs uppercase tracking-[0.2em] text-bone/45">
-            What you will uncover · {game.beats.length} lines
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-            {game.beats.map((beat, i) => (
-              <li key={beat.label} className="font-body text-[10px] font-semibold uppercase tracking-[0.12em] text-bone/60">
-                {beat.label}
-                {i < game.beats.length - 1 ? <span className="ml-3 text-bone/25">·</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <button
-            type="button"
-            onClick={onStart}
-            className="border-2 border-signal bg-transparent px-6 py-3 font-display text-base uppercase text-signal transition-transform duration-[120ms] ease-out hover:translate-x-1"
-          >
-            ▸ {cleared ? 'Play again' : 'Begin'}
-          </button>
-          <Link
-            to={`/chapters/${episode.id}`}
-            className="font-body text-sm uppercase tracking-widest text-bone/70 underline decoration-2 underline-offset-4 hover:text-bone"
-          >
-            Read it straight
-          </Link>
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2">
-          <Link
-            to="/floor"
-            className="font-body text-xs uppercase tracking-[0.2em] text-bone/45 hover:text-bone/80"
-          >
-            ◂ Back to the floor
-          </Link>
-          <Link
-            to="/plain"
-            className="font-body text-xs uppercase tracking-[0.2em] text-bone/45 hover:text-bone/80"
-          >
-            Plain resume
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ProgressBar({ value }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-bone/10">
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-1 bg-bone/10">
       <div
         className="h-full bg-signal transition-[width] duration-300 ease-out"
         style={{ width: `${Math.round(value * 100)}%` }}
       />
-    </div>
-  );
-}
-
-/**
- * The beat you just earned, shown large over the game for a moment.
- * This is the payload -- if a visitor plays and learns nothing, the whole
- * concept has failed -- so it is deliberately hard to miss, and it is
- * also written permanently into the record column so nothing scrolls
- * past unread.
- */
-function RevealFlash({ beat }) {
-  return (
-    <div
-      key={beat.label}
-      className="pointer-events-none absolute inset-x-4 bottom-4 mx-auto max-w-lg border-l-[3px] border-signal bg-ink/92 px-4 py-3 sm:inset-x-8"
-    >
-      <p className="font-body text-[11px] font-semibold uppercase tracking-[0.14em] text-signal">{beat.label}</p>
-      <p className="mt-1 font-body text-sm leading-snug text-bone">{beat.text}</p>
-    </div>
-  );
-}
-
-/**
- * The record. Every line of the episode is listed from the first frame,
- * unreached ones dim and headed only by their label; a line fills in
- * with its text the moment the game pays it out. So the column is a
- * table of contents that is being completed, rather than an empty box
- * that might eventually contain something.
- */
-function RecordColumn({ game, episode, isRevealed, count, episodeId, onLeave }) {
-  return (
-    <aside className="flex w-full shrink-0 flex-col border-t border-bone/15 bg-shadow/25 p-4 lg:h-full lg:w-80 lg:border-l lg:border-t-0">
-      <p className="font-body text-[10px] uppercase tracking-[0.24em] text-bone/40">
-        Episode {episode.number} · {episode.title}
-      </p>
-      <div className="mt-1 flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-sm uppercase tracking-[0.2em] text-bone/70">The record</h2>
-        <span className="shrink-0 font-body text-xs text-bone/45">
-          {count} / {game.beats.length}
-        </span>
-      </div>
-
-      <ol className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {game.beats.map((beat) => {
-          const open = isRevealed(beat);
-          return (
-            <li
-              key={beat.label}
-              className={`border-l pl-2.5 ${open ? 'border-bone/25' : 'border-bone/10'}`}
-            >
-              <p
-                className={`font-body text-[10px] font-semibold uppercase tracking-[0.12em] ${
-                  open ? 'text-bone/55' : 'text-bone/30'
-                }`}
-              >
-                {beat.label}
-              </p>
-              {open ? (
-                <p className="font-body text-sm leading-snug text-bone/90">{beat.text}</p>
-              ) : (
-                <p className="font-body text-xs text-bone/25">Not reached yet.</p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="mt-5 flex flex-col gap-2 border-t border-bone/15 pt-4">
-        <Link
-          to={`/chapters/${episodeId}`}
-          className="font-body text-xs uppercase tracking-[0.2em] text-bone/70 underline decoration-2 underline-offset-4 hover:text-bone"
-        >
-          Read it straight
-        </Link>
-        <button
-          type="button"
-          onClick={onLeave}
-          className="text-left font-body text-xs uppercase tracking-[0.2em] text-bone/45 hover:text-bone/80"
-        >
-          ◂ Leave the room
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-/**
- * The results card prints the WHOLE record, not a score.
- *
- * Lines you reached are printed plainly; lines you did not are printed
- * too, marked as unreached. That is not a consolation prize -- it is the
- * rule: the game may be lost, the resume may not be locked. The stat and
- * the outcome are one small line at the top, because the numbers are the
- * least interesting thing on this screen.
- */
-function ResultsCard({
-  game,
-  episode,
-  isRevealed,
-  count,
-  outcome,
-  stat,
-  attempts,
-  nextId,
-  onReplay,
-  onUnlockAnyway,
-}) {
-  const won = outcome === 'win';
-  const missed = game.beats.length - count;
-  return (
-    <div className="absolute inset-0 z-30 flex items-start justify-center overflow-y-auto bg-ink/94 px-6 py-12">
-      <div className="my-auto w-full max-w-lg border border-bone/30 bg-shadow/40 p-6 sm:p-7">
-        <p className="font-body text-xs uppercase tracking-[0.28em] text-bone/50">
-          {won ? 'Door open' : 'Run ended'} · {stat}
-        </p>
-        <h2 className="mt-2 font-display text-xl uppercase leading-tight text-bone">{game.title}</h2>
-        <p className="mt-1 font-body text-sm text-bone/55">
-          Episode {episode.number} · {episode.title}
-        </p>
-
-        <p className="mt-4 border-l-[3px] border-signal pl-4 font-body text-base text-bone/85">
-          {game.outro}
-        </p>
-        <p className="mt-3 font-body text-sm leading-snug text-bone/60">{game.why}</p>
-
-        <h3 className="mt-7 font-body text-xs uppercase tracking-[0.2em] text-bone/45">
-          The record · {count} of {game.beats.length} uncovered
-        </h3>
-        <ol className="mt-3 space-y-3 border-t border-bone/15 pt-4">
-          {game.beats.map((beat) => {
-            const open = isRevealed(beat);
-            return (
-              <li key={beat.label} className={`border-l-2 pl-3 ${open ? 'border-bone/30' : 'border-bone/10'}`}>
-                <p className="font-body text-[10px] font-semibold uppercase tracking-[0.12em] text-bone/55">
-                  {beat.label}
-                  {open ? null : <span className="ml-2 text-bone/30">· not reached</span>}
-                </p>
-                <p className={`font-body text-sm leading-snug ${open ? 'text-bone/90' : 'text-bone/45'}`}>
-                  {beat.text}
-                </p>
-              </li>
-            );
-          })}
-        </ol>
-        {missed > 0 ? (
-          <p className="mt-3 font-body text-xs text-bone/40">
-            The lines you did not reach are printed anyway. The game can be lost; the record cannot be
-            locked.
-          </p>
-        ) : null}
-
-        <div className="mt-7 flex flex-col gap-3">
-          <Link
-            to={`/chapters/${episode.id}`}
-            className="border-2 border-signal px-5 py-2.5 text-center font-display text-sm uppercase text-signal transition-transform duration-[120ms] ease-out hover:translate-x-1"
-          >
-            ▸ Read the full episode
-          </Link>
-          <button
-            type="button"
-            onClick={onReplay}
-            className="border border-bone/30 px-5 py-2.5 font-display text-sm uppercase text-bone/85 transition-transform duration-[120ms] ease-out hover:translate-x-1"
-          >
-            ▸ Run it again
-          </button>
-          <Link
-            to="/floor"
-            className="px-1 py-1 font-body text-sm uppercase tracking-widest text-bone/70 underline decoration-2 underline-offset-4 hover:text-bone"
-          >
-            {won && nextId ? 'Back to the floor, next door is open' : 'Back to the floor'}
-          </Link>
-          <Link
-            to="/plain"
-            className="px-1 py-1 font-body text-xs uppercase tracking-[0.2em] text-bone/45 underline decoration-1 underline-offset-4 hover:text-bone/80"
-          >
-            All of it on one page: the plain resume
-          </Link>
-          {/*
-            The skill-check release valve. Only offered once someone has
-            actually struggled, so it never undercuts a first win — but it
-            has to exist, because a locked door plus a game you cannot
-            beat would put resume content behind a reflex test.
-          */}
-          {!won && attempts >= 2 ? (
-            <button
-              type="button"
-              onClick={onUnlockAnyway}
-              className="px-1 py-1 text-left font-body text-xs uppercase tracking-[0.2em] text-bone/45 underline decoration-1 underline-offset-4 hover:text-bone/80"
-            >
-              Open the next door anyway
-            </button>
-          ) : null}
-        </div>
-      </div>
     </div>
   );
 }

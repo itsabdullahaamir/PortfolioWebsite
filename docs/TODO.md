@@ -73,7 +73,7 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 > resume. It should feel like I'm entering a game. Records pop up badly as I
 > play, and 'Read the full episode' is the worst button on the site."
 
-- [ ] **Pre-game screen rebuilt** (`src/screens/Play.jsx`): the game's own
+- [x] **Pre-game screen rebuilt** (`src/screens/Play.jsx`): the game's own
       scene renders live behind it, blurred and darkened. On top, a
       **textured title card**: a material that suits the game (stamped paper,
       painted wood, chalkboard; each game picks one), a title in distressed
@@ -81,18 +81,19 @@ nothing may invent a fact. Copy can get more playful. The record can't.
       short "how to play" written in the game's voice, not the resume's.
       Then one big **PRESS SPACE / TAP TO START**. Move "what you will
       uncover" off this screen, because it spoils the reveals.
-- [ ] **Record reveals inside the game:** drop the side column where text
+- [x] **Record reveals inside the game:** drop the side column where text
       fills in. When a beat unlocks, it arrives *as an object in the
       scene* (a stamped card, a note pinned up, a chalk line), holds for
       a moment, then flies into a **journal icon** in the corner with a
       counter (3/8). Open the journal any time to read what you have.
-- [ ] **Results screen:** a scorecard (score, best, a one-line rank in the
+- [x] **Results screen:** a scorecard (score, best, a one-line rank in the
       game's voice, e.g. "Dean's List") plus the journal laid open, with all
       lines readable even after a lost run (§6 rule 2 still holds).
       **Retry** is the big button.
-- [ ] **Kill "Read the full episode".** Replace it with **"Open the case
+- [x] **Kill "Read the full episode".** Replace it with **"Open the case
       file →"**, which goes to that episode's page in the Explorer (step 6)
       and is styled as a folder tab, not a text link.
+- ✅ **Done 20 Dec.** Shared shell, so all five games got it; playtested THE STACK in Chrome, 375px checked.
 - **Done when:** all five games use the new shell, no copy is invented, and
   the layout works at 375px and 1280px with no page scroll during play.
 

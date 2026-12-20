@@ -52,3 +52,44 @@
 .texture-grain-animate {
   animation: grain-shift 1s steps(8) infinite;
 }
+
+/*
+  Minigame shell material surfaces (src/screens/Play.jsx and
+  src/components/game/*). Inline SVG data URIs layered over token
+  backgrounds; each class also pins a contrasting foreground color so
+  body copy stays readable on every surface.
+*/
+.material-paper {
+  background-color: var(--paper);
+  color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.09'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.material-wood {
+  background-color: var(--shadow);
+  color: var(--bone);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='80'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.025 0.28' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.14'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3Cpath d='M0 40H160' stroke='%23141210' stroke-opacity='0.28' stroke-width='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.material-chalk {
+  background-color: var(--ink);
+  color: var(--bone);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.08'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3Cpath d='M0 28L140 12M0 96L140 78' stroke='%23efe7d8' stroke-opacity='0.05' stroke-width='10'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.material-tape {
+  background-color: var(--bone);
+  color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M0 6H24M0 18H24M6 0V24M18 0V24' stroke='%233b342e' stroke-opacity='0.09' stroke-width='1'/%3E%3Cpath d='M0 0L24 24M24 0L0 24' stroke='%23141210' stroke-opacity='0.04' stroke-width='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.material-blueprint {
+  background-color: var(--dusk);
+  color: var(--bone);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M8 0V40M16 0V40M24 0V40M32 0V40M0 8H40M0 16H40M0 24H40M0 32H40' stroke='%23efe7d8' stroke-opacity='0.07' stroke-width='0.75'/%3E%3Cpath d='M0 0V40M0 0H40' stroke='%23efe7d8' stroke-opacity='0.18' stroke-width='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}

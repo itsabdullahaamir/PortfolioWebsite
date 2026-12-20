@@ -167,3 +167,7 @@ same: it lives in `episodes.js`, `profile.js` AND `games.js`, and a pass
 fixes the two it is looking at. **Grep for `problem set` before declaring
 this one done.** Beat count unchanged at 9; `npm run verify:scenes` still
 passes.
+
+## Step 2 (20 Dec): three new fields in `games.js`
+
+`material` (`paper`/`chalk`/`tape`/`wood`/`blueprint`, which texture the game's cards use), `howTo` (how to play, in the game's voice), and `ranks` (`{ min, label }` titles for the PLAYER's run). **`howTo` and `ranks` may describe only the mechanic and the player, never the site owner.** They are game copy, not record copy, and that is the only reason they can be playful. A rank that reads like his credential (for example "Dean's List") is out.
