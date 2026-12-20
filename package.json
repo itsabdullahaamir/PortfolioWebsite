@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "verify:scenes": "node scripts/verify-scenes.mjs",
+    "verify:floor": "node scripts/verify-floor.mjs",
     "verify:feel": "node scripts/verify-feel.mjs"
   },
   "dependencies": {

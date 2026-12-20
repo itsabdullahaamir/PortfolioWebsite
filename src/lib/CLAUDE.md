@@ -90,3 +90,7 @@ the 3.2 makeup gain scheduled, all four cues (`navigate`/`select`/`toast`/
 ## Step 4 (20 Dec)
 
 `sound.js` gained `setEffectsVolume(v)`, a gain stage at the input of the master chain, driven by `masterVolume * effectsVolume`. `musicPlaylist.js`'s `TRACK_META` gained credits for 12 Pixabay tracks.
+
+## Step 5 (20 Dec)
+
+`sound.js` gained `talk(pitch)`, a ~35ms dialogue blip for the floor's typed text, one pitch per object.

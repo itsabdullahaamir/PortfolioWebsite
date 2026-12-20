@@ -321,6 +321,9 @@ function fadeOutVoices(voices) {
 }
 
 export const sounds = {
+  // Tiny voice-like tick for dialogue typewriter text.
+  talk: (pitch = 220) => blip({ freq: pitch, duration: 0.035, type: 'square', gain: 0.08 }),
+
   // Roving focus (arrow keys / hover) on menu or choice items. Fires
   // often, so it has to stay quiet and short or it becomes tiring.
   navigate: () => blip({ freq: 420, duration: 0.05, type: 'triangle', gain: 0.1 }),

@@ -140,12 +140,12 @@ export default function Floor() {
   }, [doors]);
 
   const promptLabel = (() => {
-    if (!prompt) return 'Walk left or right to find a door.';
-    if (prompt.kind === 'stairs') return 'The stairs. The Episode Explorer, every episode unlocked.';
-    if (prompt.kind === 'desk') return 'The desk. The plain resume, every fact on one page.';
-    if (prompt.kind === 'pinboard') return 'The pinboard. The design work: identity systems and editorial design.';
-    if (!prompt.unlocked) return `Episode ${prompt.number}, ${prompt.title}. Locked: clear the door before it, or take the stairs.`;
-    return `Episode ${prompt.number}, ${prompt.title}. ${prompt.cleared ? 'Cleared. Enter to replay.' : 'Enter to play.'}`;
+    if (!prompt) return 'Walk or tap to explore. Face a place and press Enter to interact.';
+    if (prompt.kind === 'stairs') return 'The stairs. Press Enter to open the Episode Explorer.';
+    if (prompt.kind === 'desk') return 'The desk. Press Enter to read the plain resume.';
+    if (prompt.kind === 'pinboard') return 'The pinboard. Press Enter to open the design work.';
+    if (!prompt.unlocked) return `Episode ${prompt.number}, ${prompt.title}. Press Enter to hear why it is locked.`;
+    return `Episode ${prompt.number}, ${prompt.title}. Press Enter to ${prompt.cleared ? 'replay' : 'open'} it.`;
   })();
 
   return (
@@ -180,7 +180,7 @@ export default function Floor() {
         <GameCanvas
           scene={sceneFactory}
           onEvent={handleEvent}
-          label="A corridor at night with five doors, one per episode. Walk left and right; enter a door to play its chapter."
+          label="A top-down room at night with five episode doors, a desk, pinboard, and stairs. Walk with the arrow keys or tap a place; press Enter to interact."
           announce={promptLabel}
         />
       </div>
@@ -192,10 +192,16 @@ export default function Floor() {
       <div className="border-t-[3px] border-bone/15 bg-shadow/25 px-5 py-4">
         <p className="min-h-[2.5rem] font-body text-sm text-bone/85">{promptLabel}</p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <PadButton onPress={() => press('ArrowLeft')} label="Walk left">◂</PadButton>
-          <PadButton onPress={() => press('ArrowRight')} label="Walk right">▸</PadButton>
-          <PadButton onPress={() => press('Enter')} label="Enter the door in front of you" wide>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <div className="grid grid-cols-3 gap-1">
+            <span />
+            <PadButton onPress={() => press('ArrowUp')} label="Walk up">▴</PadButton>
+            <span />
+            <PadButton onPress={() => press('ArrowLeft')} label="Walk left">◂</PadButton>
+            <PadButton onPress={() => press('ArrowDown')} label="Walk down">▾</PadButton>
+            <PadButton onPress={() => press('ArrowRight')} label="Walk right">▸</PadButton>
+          </div>
+          <PadButton onPress={() => press('Enter')} label="Interact with the place in front of you" wide>
             Enter
           </PadButton>
 

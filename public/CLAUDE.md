@@ -32,3 +32,7 @@ calls `window.print()` instead of linking a static file (browsers' print
 dialogs offer "Save as PDF"). If a real PDF ends up being a static file
 rather than a rendered `/plain` export, it would live here — that's still
 an open question in spec §10, not yet decided.
+
+## Asset licences for the game floor (Step 5, 20 Dec)
+
+No third-party sprites or tiles are used. Every sprite, tile and the dialogue box on `/floor` is drawn in code in `src/game/scenes/overworld.js`, from the site's own palette tokens. If a CC0 pack is ever added, list it here with its source URL and licence.

@@ -1,918 +1,872 @@
-import {
-  BODY,
-  DISPLAY,
-  clamp,
-  figure,
-  fillRough,
-  grain,
-  halftone,
-  litWindow,
-  lerp,
-  rgba,
-  rng,
-  strokeRough,
-  text,
-  vignette,
-  withRim,
-} from '../draw.js';
+import { BODY, clamp } from '../draw.js';
+import { alpha, mix } from '../palette.js';
 
 /**
- * THE FLOOR -- the walkable overworld behind NEW GAME.
+ * THE FLOOR -- a small top-down room inside the title screen's lit window.
  *
- * THE IDEA
- * The main menu is a city at night with one window lit. This scene is
- * the inside of that window. You arrive at a desk with the lamp still
- * on, walk out into a corridor, and the corridor has five doors -- one
- * per episode. Through the windows between the doors is the SAME
- * skyline as the title screen, parallaxing as you walk.
- *
- * That last part is the whole reason this scene is drawn rather than
- * built from DOM: it is what makes /floor read as somewhere inside the
- * place you were already standing, instead of as a fifth screen with a
- * fifth mood. The theme jump between the menu and the chapter screen was
- * a real reported defect once already (root CLAUDE.md phase 4); this is
- * the same trap and this is the countermeasure.
- *
- * GATING, AND WHY IT IS ALLOWED
- * Doors open in order: door N is dark until episode N-1 is cleared. That
- * is a real lock, and root CLAUDE.md section 6 rule 1 forbids gating
- * content behind interaction -- so the lock is only legal because this
- * is not the only way in. The stairwell at the start of the corridor
- * goes to /chapters, the ungated Episode Explorer, where all five
- * episodes are readable in any order, and /plain is a click from there.
- * A locked door says so explicitly and points at the stairs. If you ever
- * remove the stairwell, you have broken the spec.
- *
- * COORDINATES
- * Everything below is in WORLD units on the x axis and VIRTUAL units on
- * the y axis (the floor does not scroll vertically). The camera maps
- * world x to screen x. `ctx.H` is 540 and the floor line sits at
- * FLOOR_Y; anything "on the ground" is drawn with its feet at FLOOR_Y.
+ * The room is authored at 320x180, then enlarged three times with smoothing
+ * disabled. Doors, the desk, pinboard and stairs are approached in-world;
+ * action opens a typed dialogue instead of navigating on contact.
  */
 
-const FLOOR_Y = 430;
-const WALK_SPEED = 210; // world units per second
-const DOOR_W = 118;
-const DOOR_H = 196;
-const DOOR_SPACING = 430;
-const FIRST_DOOR_X = 900;
-const STAIRS_X = 700;
-/*
- * The desk sits under the lamp drawStudy() draws at world x + 96 (see
- * that function -- lampX = x + 96, and x = 150 + shift there), so 246 is
- * DESK_X's own centre, not a guess: 150 + 96 = 246 lines the desk's
- * interactable spot up with the one thing in the room that is already
- * drawn as its visual focus. Do not move this without also moving the
- * lamp in drawStudy(), or the prompt box will float over empty wall.
- */
-const DESK_X = 246;
-/*
- * The pinboard: the design work's place in the room. It sits on the back
- * wall between the desk (246) and the stairwell (700), far enough from
- * both that REACH (115) can never focus two spots at once -- 224 units
- * from the desk and 230 from the stairs.
- *
- * Why it exists at all: `/design` is a link the site owner sends people,
- * and before this it was reachable from the menu and the header but had
- * no place in the world. The desk already set the precedent -- the plain
- * resume is a thing in the room rather than only a link over it -- and
- * a board of pinned work is what that argument looks like for graphics.
- */
-const PINBOARD_X = 470;
-/*
- * How close you must be for a door's prompt to appear.
- *
- * Sized against WALK_SPEED, not picked by eye: at 210 units/second a
- * 92-unit reach gave a 184-unit window, which is under a second of
- * walking, and it was easy to stride straight past a door and see
- * nothing. 115 gives a 230-unit window (~1.1s) while still being far
- * narrower than DOOR_SPACING, so two doors can never both be in reach.
- * The stairwell and door 1 are 200 apart and their zones do overlap
- * slightly; nearestSpot() resolves that by distance, so the overlap is
- * harmless and deterministic.
- */
-const REACH = 115;
+const VIEW_W = 320;
+const VIEW_H = 180;
+const TILE = 16;
+const PIXEL_SCALE = 3;
+const ROOM_W = 480;
+const ROOM_H = 288;
+const WALK_SPEED = 76;
+const PLAYER_R = 6;
+const INTERACT_RANGE = TILE;
+const DOOR_XS = [48, 144, 240, 336, 432];
+const DOOR_Y = 60;
+const PLAYER_SPRITES = {
+  down: [
+    ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
+    ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+    ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '......s.', '.ss..ss.'],
+    ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+  ],
+  up: [
+    ['..bbbb..', '.ssssss.', '.ssssss.', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
+    ['..bbbb..', '.ssssss.', '.ssssss.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+    ['..bbbb..', '.ssssss.', '.ssssss.', '..ssss..', '.ssssss.', '.s.s..s.', '......s.', '.ss..ss.'],
+    ['..bbbb..', '.ssssss.', '.ssssss.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+  ],
+  left: [
+    ['..bbbb..', '.bppps..', '.bppss..', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
+    ['..bbbb..', '.bppps..', '.bppss..', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+    ['..bbbb..', '.bppps..', '.bppss..', '..ssss..', '.ssssss.', '.s.s..s.', '......s.', '.ss..ss.'],
+    ['..bbbb..', '.bppps..', '.bppss..', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+  ],
+  right: [
+    ['..bbbb..', '.sppppb.', '.sspppb.', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
+    ['..bbbb..', '.sppppb.', '.sspppb.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+    ['..bbbb..', '.sppppb.', '.sspppb.', '..ssss..', '.ssssss.', '.s.s..s.', '......s.', '.ss..ss.'],
+    ['..bbbb..', '.sppppb.', '.sspppb.', '..ssss..', '.ssssss.', '.s.s..s.', '..s..s..', '.ss..ss.'],
+  ],
+};
 
-/**
- * @param {object} config
- * @param {Array}  config.doors      [{ episodeId, number, title, unlocked, cleared }]
- * @param {string} config.startNear  episodeId to spawn beside, or null for the desk
- * @param {string[]} config.justUnlocked episodeIds that should play the one-time unlock animation
- * @param {(payload:object)=>void} config.onPrompt  called when the focused
- *        interactable changes, so React can mirror it as real DOM text
- *        (a canvas prompt is invisible to a screen reader).
- */
-const UNLOCK_DELAY = 0.5;
-const UNLOCK_DURATION = 1.4;
-const UNLOCK_TRANSOM_RAMP = 0.8;
+const COLOR_KEYS = {
+  b: 'bone',
+  p: 'paper',
+  s: 'shadow',
+};
+
+const COLLIDERS = [
+  { x: 168, y: 116, w: 44, h: 18 },
+  { x: 308, y: 202, w: 40, h: 20 },
+];
+
+const OBJECTS = {
+  desk: {
+    x: 100, y: 232, bounds: { x: 76, y: 204, w: 48, h: 32 },
+    stand: { x: 100, y: 242 }, pitch: 165,
+  },
+  pinboard: {
+    x: 270, y: 160, bounds: { x: 242, y: 148, w: 56, h: 24 },
+    stand: { x: 270, y: 178 }, pitch: 235,
+  },
+  stairs: {
+    x: 420, y: 230, bounds: { x: 398, y: 210, w: 44, h: 38 },
+    stand: { x: 420, y: 254 }, pitch: 125,
+  },
+};
 
 export function createOverworld(config) {
   const { doors = [], startNear = null, justUnlocked = [], onPrompt = () => {} } = config;
-  const unlockSet = new Set(justUnlocked);
-  const unlocks = new Map();
-
-  const worldEnd = FIRST_DOOR_X + DOOR_SPACING * Math.max(1, doors.length) + 120;
-
-  // Interactables, in world order. The stairwell is one of them, which
-  // is deliberate: the escape hatch is a place in the room, not a
-  // caption bolted over it.
+  const unlockIds = new Set(justUnlocked);
   const spots = [
-    { kind: 'desk', x: DESK_X, label: 'THE DESK' },
-    { kind: 'pinboard', x: PINBOARD_X, label: 'THE PINBOARD', hint: 'Identity systems and editorial design' },
-    { kind: 'stairs', x: STAIRS_X, label: 'THE STAIRS', hint: 'Episode Explorer: every episode, unlocked' },
-    ...doors.map((door, i) => ({
+    ...Object.entries(OBJECTS).map(([kind, value]) => ({ kind, ...value })),
+    ...doors.map((door, index) => ({
       kind: 'door',
-      x: FIRST_DOOR_X + DOOR_SPACING * i,
       door,
-      index: i,
+      index,
+      x: DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32),
+      y: DOOR_Y,
+      bounds: {
+        x: (DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32)) - 14,
+        y: DOOR_Y - 14,
+        w: 28,
+        h: 30,
+      },
+      stand: { x: DOOR_XS[index] ?? clamp(48 + index * 80, 32, ROOM_W - 32), y: 82 },
+      pitch: 205 + index * 32,
     })),
   ];
-
-  /*
-   * Default spawn moved from 190 to 120 (the room's own left clamp) when
-   * this desk spot was added. 190 sat only 56 units from DESK_X (246) --
-   * well inside REACH (115) -- so a fresh arrival at /floor would have
-   * opened straight on the desk prompt before a single step was taken,
-   * which reads as broken rather than as arriving at a lit desk. 120 is
-   * 126 units away, just outside REACH, so the desk still greets you
-   * almost immediately but only once you've actually walked toward it.
-   */
-  const spawn = (() => {
-    if (!startNear) return 120;
-    const found = spots.find((s) => s.kind === 'door' && s.door.episodeId === startNear);
-    return found ? found.x + 40 : 120;
-  })();
-
-  const player = { x: spawn, vx: 0, facing: 1, walkPhase: 0 };
-  let camera = player.x;
+  const targetDoor = spots.find((spot) => spot.kind === 'door' && spot.door.episodeId === startNear);
+  const player = {
+    x: targetDoor ? targetDoor.stand.x : 180,
+    y: targetDoor ? targetDoor.stand.y : 248,
+    facing: targetDoor ? 'up' : 'down',
+    walkDistance: 0,
+    walking: false,
+  };
+  const camera = { x: player.x, y: player.y };
+  const unlocks = new Map();
+  let roomCanvas;
+  let roomCtx;
+  let mapCanvas;
+  let mapCtx;
   let focused = null;
-  let lastPromptKey = '';
-  let entering = null; // { spot, t } — the door-opening beat before navigation
+  let promptKey = '';
+  let path = [];
+  let autoInteract = null;
+  let dialogue = null;
+  let xPressed = false;
+  let disposed = false;
 
-  // Deterministic skyline, generated once. Same silhouette vocabulary as
-  // TitleBackdrop.jsx: overlapping blocks with setbacks and antennas,
-  // window grids where lit panes are drawn as real light sources.
-  const skyline = buildSkyline(worldEnd);
+  const onKeyDown = (event) => {
+    if (event.code !== 'KeyX' || isControlTarget(event.target)) return;
+    xPressed = true;
+  };
+
+  function spotKey(spot) {
+    return spot ? `${spot.kind}:${spot.door?.episodeId ?? spot.kind}` : '';
+  }
+
+  function payloadFor(spot) {
+    if (!spot) return null;
+    if (spot.kind === 'stairs') return { kind: 'stairs', title: 'The stairs', hint: 'Episode Explorer: every episode, unlocked' };
+    if (spot.kind === 'desk') return { kind: 'desk', title: 'The desk' };
+    if (spot.kind === 'pinboard') return { kind: 'pinboard', title: 'The pinboard', hint: 'Identity systems and editorial design' };
+    return {
+      kind: 'door',
+      episodeId: spot.door.episodeId,
+      number: spot.door.number,
+      title: spot.door.title,
+      unlocked: spot.door.unlocked,
+      cleared: spot.door.cleared,
+      blockedBy: spot.door.blockedBy,
+    };
+  }
+
+  function setFocus(next, ctx) {
+    const key = spotKey(next);
+    if (key === promptKey) {
+      focused = next;
+      return;
+    }
+    focused = next;
+    promptKey = key;
+    onPrompt(payloadFor(next));
+    if (next) ctx.sound('navigate');
+  }
+
+  function openDialogue(spot, ctx) {
+    const lines = dialogueLines(spot);
+    dialogue = {
+      spot,
+      lines,
+      lineIndex: 0,
+      shown: ctx.reducedMotion ? lines[0].length : 0,
+      blipStep: 0,
+      choice: 0,
+      hasChoice: spot.kind !== 'door' || spot.door.unlocked,
+    };
+    path = [];
+    autoInteract = null;
+    if (spot.kind === 'door' && !spot.door.unlocked) {
+      ctx.sound('toast');
+      ctx.emit('locked', { episodeId: spot.door.episodeId });
+      dialogue.lockedEmitted = true;
+    } else {
+      ctx.sound('select');
+    }
+  }
+
+  function closeDialogue() {
+    dialogue = null;
+  }
+
+  function chooseDialogue(ctx) {
+    if (!dialogue) return;
+    const { spot, choice } = dialogue;
+    closeDialogue();
+    ctx.sound('select');
+    if (choice !== 0) return;
+    if (spot.kind === 'desk') ctx.emit('desk', {});
+    else if (spot.kind === 'pinboard') ctx.emit('design', {});
+    else if (spot.kind === 'stairs') ctx.emit('stairs', {});
+    else if (spot.kind === 'door' && spot.door.unlocked) {
+      ctx.emit('enter', { episodeId: spot.door.episodeId });
+    }
+  }
+
+  function advanceDialogue(ctx) {
+    if (!dialogue) return;
+    const line = dialogue.lines[dialogue.lineIndex];
+    if (dialogue.shown < line.length) {
+      dialogue.shown = line.length;
+      ctx.sound('select');
+      return;
+    }
+    if (dialogue.lineIndex < dialogue.lines.length - 1) {
+      dialogue.lineIndex += 1;
+      dialogue.shown = ctx.reducedMotion ? dialogue.lines[dialogue.lineIndex].length : 0;
+      dialogue.blipStep = 0;
+      return;
+    }
+    if (dialogue.hasChoice) chooseDialogue(ctx);
+    else closeDialogue();
+  }
+
+  function updateDialogue(dt, ctx) {
+    if (!dialogue) return;
+    const line = dialogue.lines[dialogue.lineIndex];
+    if (ctx.reducedMotion) {
+      dialogue.shown = line.length;
+    } else if (dialogue.shown < line.length) {
+      dialogue.shown = Math.min(line.length, dialogue.shown + dt * 35);
+      const after = Math.floor(dialogue.shown);
+      const blips = Math.floor(after / 2);
+      while (dialogue.blipStep < blips) {
+        dialogue.blipStep += 1;
+        ctx.sound('talk', dialogue.spot.pitch);
+      }
+    }
+
+    if (inputPressed(ctx, 'left') && dialogue.hasChoice && dialogue.shown >= line.length) {
+      dialogue.choice = 0;
+      ctx.sound('navigate');
+    }
+    if (inputPressed(ctx, 'right') && dialogue.hasChoice && dialogue.shown >= line.length) {
+      dialogue.choice = 1;
+      ctx.sound('navigate');
+    }
+
+    const pointer = ctx.input.pointer;
+    if (pointer.pressed) {
+      if (dialogue.hasChoice && dialogue.shown >= line.length && pointer.y / 3 >= VIEW_H - 24) {
+        dialogue.choice = pointer.x / 3 < VIEW_W / 2 ? 0 : 1;
+        chooseDialogue(ctx);
+      } else {
+        advanceDialogue(ctx);
+      }
+      return;
+    }
+    if (xPressed) {
+      if (dialogue.hasChoice) {
+        dialogue.lineIndex = dialogue.lines.length - 1;
+        dialogue.shown = dialogue.lines[dialogue.lineIndex].length;
+      } else {
+        closeDialogue();
+      }
+      xPressed = false;
+      return;
+    }
+    if (inputPressed(ctx, 'action')) advanceDialogue(ctx);
+  }
 
   function nearestSpot() {
     let best = null;
-    let bestDistance = REACH;
+    let bestDistance = INTERACT_RANGE;
     for (const spot of spots) {
-      const d = Math.abs(spot.x - player.x);
-      if (d < bestDistance) {
-        bestDistance = d;
+      const bounds = spot.bounds;
+      const closestX = clamp(player.x, bounds.x, bounds.x + bounds.w);
+      const closestY = clamp(player.y, bounds.y, bounds.y + bounds.h);
+      const dx = closestX - player.x;
+      const dy = closestY - player.y;
+      const distance = Math.hypot(dx, dy);
+      const overlaps = player.x >= bounds.x && player.x <= bounds.x + bounds.w
+        && player.y >= bounds.y && player.y <= bounds.y + bounds.h;
+      const ambiguous = overlaps || Math.abs(Math.abs(dx) - Math.abs(dy)) <= PLAYER_R;
+      const facingToward = Math.abs(dx) > Math.abs(dy)
+        ? player.facing === (dx < 0 ? 'left' : 'right')
+        : player.facing === (dy < 0 ? 'up' : 'down');
+      if (distance <= bestDistance && (facingToward || ambiguous)) {
+        bestDistance = distance;
         best = spot;
       }
     }
     return best;
   }
 
+  function movePlayer(dx, dy) {
+    const distance = Math.hypot(dx, dy);
+    if (!distance) return 0;
+    if (Math.abs(dx) > Math.abs(dy)) player.facing = dx < 0 ? 'left' : 'right';
+    else player.facing = dy < 0 ? 'up' : 'down';
+    const steps = Math.max(1, Math.ceil(distance / 2));
+    const sx = dx / steps;
+    const sy = dy / steps;
+    let movedX = 0;
+    let movedY = 0;
+    for (let i = 0; i < steps; i += 1) {
+      if (!blocked(player.x + sx, player.y, spots)) {
+        player.x += sx;
+        movedX += sx;
+      }
+      if (!blocked(player.x, player.y + sy, spots)) {
+        player.y += sy;
+        movedY += sy;
+      }
+    }
+    const travelled = Math.hypot(movedX, movedY);
+    player.walkDistance += travelled;
+    player.walking = travelled > 0;
+    return travelled;
+  }
+
+  function setPathTo(target) {
+    const start = nearestWalkable(player.x, player.y, spots);
+    const goal = nearestWalkable(target.x, target.y, spots);
+    path = findPath(start, goal, spots);
+  }
+
+  function pointerWorldPoint(pointer) {
+    return { x: pointer.x / 3 + camera.x - VIEW_W / 2, y: pointer.y / 3 + camera.y - VIEW_H / 2 };
+  }
+
+  function handlePointer(pointer, ctx) {
+    const point = pointerWorldPoint(pointer);
+    const hit = spots
+      .map((spot) => ({ spot, distance: Math.hypot(point.x - spot.x, point.y - spot.y) }))
+      .filter((entry) => entry.distance < 25)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (hit) {
+      if (Math.hypot(hit.spot.stand.x - player.x, hit.spot.stand.y - player.y) <= INTERACT_RANGE) {
+        openDialogue(hit.spot, ctx);
+      } else {
+        autoInteract = hit.spot;
+        setPathTo(hit.spot.stand);
+      }
+      return;
+    }
+    autoInteract = null;
+    setPathTo(point);
+  }
+
   return {
     init(ctx) {
-      onPrompt(null);
-      ctx.state.introFade = 0;
-      unlocks.clear();
+      disposed = false;
+      roomCanvas = document.createElement('canvas');
+      roomCanvas.width = VIEW_W;
+      roomCanvas.height = VIEW_H;
+      roomCtx = roomCanvas.getContext('2d');
+      if (!roomCtx) throw new Error('The overworld could not create its pixel canvas.');
+      mapCanvas = document.createElement('canvas');
+      mapCanvas.width = ROOM_W;
+      mapCanvas.height = ROOM_H;
+      mapCtx = mapCanvas.getContext('2d');
+      if (!mapCtx) throw new Error('The overworld could not create its room map.');
+      mapCtx.imageSmoothingEnabled = false;
+      drawStaticRoom(mapCtx, ctx);
+      window.addEventListener('keydown', onKeyDown);
       for (const spot of spots) {
-        if (spot.kind === 'door' && spot.door.unlocked && unlockSet.has(spot.door.episodeId)) {
-          unlocks.set(spot.door.episodeId, {
-            spot,
-            t: -UNLOCK_DELAY,
-            triggered: false,
-            done: false,
-            halves: null,
-          });
+        if (spot.kind === 'door' && spot.door.unlocked && unlockIds.has(spot.door.episodeId)) {
+          unlocks.set(spot.door.episodeId, { spot, time: -0.5, started: false, done: false });
         }
       }
+      onPrompt(null);
+      setFocus(nearestSpot(), ctx);
     },
 
     update(dt, ctx) {
-      const { input } = ctx;
-
-      // One-time unlock animations run independently so the player can
-      // keep walking through the corridor while a door opens.
+      player.walking = false;
+      xPressed = xPressed && !disposed;
       for (const anim of unlocks.values()) {
         if (anim.done) continue;
-        anim.t += dt;
-        if (!anim.triggered && anim.t >= 0) {
-          anim.triggered = true;
+        anim.time += dt;
+        if (!anim.started && anim.time >= 0) {
+          anim.started = true;
           ctx.sound('unlock');
           if (ctx.reducedMotion) {
             anim.done = true;
             continue;
           }
-          ctx.shake?.(3, 300);
-          const cam = clamp(camera, ctx.W / 2 - 120, worldEnd - ctx.W / 2 + 200);
-          const sx = anim.spot.x - cam + ctx.W / 2;
+          ctx.shake?.(2, 220);
           ctx.burst?.({
-            x: sx,
-            y: FLOOR_Y - DOOR_H / 2,
-            count: 22,
+            x: (anim.spot.x - camera.x + VIEW_W / 2) * 3,
+            y: (DOOR_Y - camera.y + VIEW_H / 2) * 3,
+            count: 10,
             color: 'bone',
-            speed: 190,
-            spread: Math.PI * 2,
-            angle: -Math.PI / 2,
-            life: 0.75,
-            gravity: 460,
-            size: 3,
+            speed: 110,
+            life: 0.45,
+            gravity: 260,
+            size: 2,
           });
-          const halfLen = DOOR_W / 2 + 12;
-          anim.halves = [
-            { ox: -halfLen / 2, oy: 0, vx: -68, vy: -115, rot: -0.13, spin: -3.2 },
-            { ox: halfLen / 2, oy: 0, vx: 72, vy: -95, rot: -0.13, spin: 3.6 },
-          ];
         }
-        if (anim.halves) {
-          for (const h of anim.halves) {
-            h.vy += 680 * dt;
-            h.ox += h.vx * dt;
-            h.oy += h.vy * dt;
-            h.rot += h.spin * dt;
-          }
-        }
-        if (anim.t >= UNLOCK_DURATION) anim.done = true;
+        if (anim.time >= 1.4) anim.done = true;
       }
 
-      if (entering) {
-        entering.t += dt;
-        if (entering.t > 0.42) {
-          const spot = entering.spot;
-          entering = null;
-          if (spot.kind === 'stairs') ctx.emit('stairs', {});
-          else if (spot.kind === 'desk') ctx.emit('desk', {});
-          else if (spot.kind === 'pinboard') ctx.emit('design', {});
-          else ctx.emit('enter', { episodeId: spot.door.episodeId });
-        }
+      if (dialogue) {
+        updateDialogue(dt, ctx);
+        xPressed = false;
         return;
       }
 
-      ctx.state.introFade = Math.min(1, (ctx.state.introFade ?? 0) + dt * 1.6);
-
-      // Movement. Pointer-held steering is what makes this playable
-      // one-thumbed: hold on either side of the player and you walk that
-      // way, which is a far better touch control than a virtual stick.
-      let axis = input.axisX();
-      const pointer = input.pointer;
-      if (!axis && pointer.down && pointer.y > 120) {
-        const playerScreenX = player.x - camera + ctx.W / 2;
-        const delta = pointer.x - playerScreenX;
-        if (Math.abs(delta) > 26) axis = Math.sign(delta);
-      }
-
-      player.vx = axis * WALK_SPEED;
-      player.x = clamp(player.x + player.vx * dt, 120, worldEnd);
-      if (axis) {
-        player.facing = axis;
-        player.walkPhase += dt * 7.5;
+      const { input } = ctx;
+      const pointerActivated = input.pointer.pressed;
+      if (input.pointer.pressed) {
+        handlePointer(input.pointer, ctx);
       } else {
-        player.walkPhase = 0;
-      }
-
-      // Focus + prompt mirroring.
-      const next = nearestSpot();
-      if (next !== focused) {
-        focused = next;
-        const key = focused ? `${focused.kind}:${focused.door?.episodeId ?? focused.kind}` : '';
-        if (key !== lastPromptKey) {
-          lastPromptKey = key;
-          if (!focused) onPrompt(null);
-          else if (focused.kind === 'stairs') {
-            onPrompt({ kind: 'stairs', title: 'The stairs', hint: focused.hint });
-          } else if (focused.kind === 'desk') {
-            onPrompt({ kind: 'desk', title: 'The desk' });
-          } else if (focused.kind === 'pinboard') {
-            onPrompt({ kind: 'pinboard', title: 'The pinboard', hint: focused.hint });
+        let ax = input.axisX();
+        let ay = input.axisY();
+        const magnitude = Math.hypot(ax, ay);
+        if (magnitude) {
+          path = [];
+          autoInteract = null;
+          ax /= magnitude;
+          ay /= magnitude;
+          movePlayer(ax * WALK_SPEED * dt, ay * WALK_SPEED * dt);
+        } else if (path.length) {
+          const next = path[0];
+          const dx = next.x - player.x;
+          const dy = next.y - player.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance <= WALK_SPEED * dt) {
+            movePlayer(dx, dy);
+            path.shift();
           } else {
-            onPrompt({
-              kind: 'door',
-              episodeId: focused.door.episodeId,
-              number: focused.door.number,
-              title: focused.door.title,
-              unlocked: focused.door.unlocked,
-              cleared: focused.door.cleared,
-              blockedBy: focused.door.blockedBy,
-            });
+            movePlayer((dx / distance) * WALK_SPEED * dt, (dy / distance) * WALK_SPEED * dt);
           }
-          if (focused) ctx.sound('navigate');
+          if (!path.length && autoInteract) {
+            const target = autoInteract;
+            autoInteract = null;
+            openDialogue(target, ctx);
+          }
         }
       }
 
-      // Enter.
-      const wantsEnter = input.pressed('up') || input.pressed('action');
-      if (wantsEnter && focused) {
-        if (
-          focused.kind === 'stairs' ||
-          focused.kind === 'desk' ||
-          focused.kind === 'pinboard' ||
-          focused.door.unlocked
-        ) {
-          ctx.sound('select');
-          entering = { spot: focused, t: 0 };
-        } else {
-          ctx.sound('toast');
-          ctx.emit('locked', { episodeId: focused.door.episodeId });
-        }
-      }
+      const next = nearestSpot();
+      setFocus(next, ctx);
+      if (!pointerActivated && input.pressed('action') && focused) openDialogue(focused, ctx);
+      xPressed = false;
     },
 
     draw(g, ctx) {
-      const { W, H, palette } = ctx;
-      // Camera eases toward the player so the world does not snap on a
-      // direction change. Clamped so the room's left wall and the far end
-      // of the corridor both stay put rather than sliding into the void.
-      camera = lerp(camera, player.x, ctx.reducedMotion ? 1 : 0.12);
-      camera = clamp(camera, W / 2 - 120, worldEnd - W / 2 + 200);
-      const shift = -camera + W / 2;
+      const { palette } = ctx;
+      camera.x += (player.x - camera.x) * (ctx.reducedMotion ? 1 : 0.14);
+      camera.y += (player.y - camera.y) * (ctx.reducedMotion ? 1 : 0.14);
+      camera.x = clamp(camera.x, VIEW_W / 2, ROOM_W - VIEW_W / 2);
+      camera.y = clamp(camera.y, VIEW_H / 2, ROOM_H - VIEW_H / 2);
 
-      g.fillStyle = palette.ink;
-      g.fillRect(0, 0, W, H);
+      roomCtx.clearRect(0, 0, VIEW_W, VIEW_H);
+      roomCtx.save();
+      roomCtx.translate(VIEW_W / 2 - camera.x, VIEW_H / 2 - camera.y);
+      roomCtx.drawImage(mapCanvas, 0, 0);
+      drawRoomObjects(roomCtx, ctx, spots, focused, unlocks, ctx.time);
+      drawPlayer(roomCtx, player, palette);
+      if (focused && !dialogue) drawPrompt(roomCtx, focused, ctx.time, palette, ctx.reducedMotion);
+      roomCtx.restore();
+      if (dialogue) drawDialogueFrame(roomCtx, palette);
 
-      drawSkyline(g, ctx, skyline, shift);
-      drawBackWall(g, ctx, shift);
-      drawStudy(g, ctx, shift, focused?.kind === 'desk');
-      drawPinboard(g, ctx, shift, focused?.kind === 'pinboard');
-      drawStairs(g, ctx, shift);
-      for (const spot of spots) {
-        if (spot.kind === 'door') {
-          drawDoor(g, ctx, spot, shift, unlocks.get(spot.door.episodeId));
-        }
-      }
-      drawFloor(g, ctx, shift);
-      /*
-       * Door labels are painted AFTER the floor, not inside drawDoor().
-       * They sit at FLOOR_Y + 34 — below the floor line — and drawFloor()
-       * fills solid ink from FLOOR_Y down, so drawing them with the door
-       * put them under the floor and no episode title was visible on the
-       * whole screen.
-       */
-      for (const spot of spots) {
-        if (spot.kind === 'door') drawDoorLabel(g, ctx, spot, shift, focused === spot);
-      }
-      drawPlayerAt(g, ctx, player, shift);
-      if (focused) drawPromptFor(g, ctx, focused, shift);
-      if (entering) drawEnterFlash(g, ctx, entering);
-
-      vignette(g, W, H, palette, 0.34);
-      grain(g, W, H, ctx.reducedMotion ? 0.025 : 0.038, ctx.reducedMotion, ctx.frame);
-
-      // Opening fade, so arriving from PageTransition.jsx's dolly does
-      // not cut hard to a fully lit room.
-      const fade = 1 - (ctx.state.introFade ?? 1);
-      if (fade > 0.01) {
-        g.fillStyle = rgba(palette.ink, fade);
-        g.fillRect(0, 0, W, H);
-      }
+      g.save();
+      g.imageSmoothingEnabled = false;
+      g.drawImage(roomCanvas, 0, 0, ctx.W, ctx.H);
+      g.restore();
+      if (dialogue) drawDialogueText(g, dialogue, palette);
     },
 
     dispose() {
+      disposed = true;
+      window.removeEventListener('keydown', onKeyDown);
       onPrompt(null);
+      dialogue = null;
+      path = [];
+      autoInteract = null;
     },
   };
 }
 
-/* -- Scenery ------------------------------------------------------- */
-
-function buildSkyline(worldEnd) {
-  const rand = rng(4821);
-  const buildings = [];
-  let x = -400;
-  while (x < worldEnd + 600) {
-    const w = 60 + rand() * 110;
-    const h = 90 + rand() * 190;
-    const windows = [];
-    const cols = Math.max(1, Math.floor(w / 22));
-    const rows = Math.max(1, Math.floor(h / 26));
-    for (let c = 0; c < cols; c += 1) {
-      for (let r = 0; r < rows; r += 1) {
-        if (rand() > 0.34) continue;
-        windows.push({ x: 8 + c * 22, y: 14 + r * 26, lit: rand() > 0.35 });
-      }
-    }
-    buildings.push({ x, w, h, windows, antenna: rand() > 0.72 });
-    x += w + 14 + rand() * 40;
+function dialogueLines(spot) {
+  if (spot.kind === 'desk') return ['The desk. The whole resume, on one page.', 'Read it?'];
+  if (spot.kind === 'pinboard') return ['Pinned up: the design work.', 'Look closer?'];
+  if (spot.kind === 'stairs') return ['STAIRS. Episode Explorer, every episode.', 'Every episode, no doors.', 'Go down?'];
+  if (!spot.door.unlocked) {
+    const next = spot.door.number - 1;
+    if (next < 1) return [`Door ${spot.door.number}. ${spot.door.title}.`, "It's locked. Take the stairs: every episode is readable there."];
+    return [
+      `Door ${spot.door.number}. ${spot.door.title}.`,
+      `It's locked. Clear door ${next} first, or take the stairs: every episode is readable there.`,
+    ];
   }
-  return buildings;
+  return [`Door ${spot.door.number}. ${spot.door.title}.`, 'Enter?'];
 }
 
-function drawSkyline(g, ctx, buildings, shift) {
-  const { palette } = ctx;
-  // 0.35 parallax: the city outside moves a third as fast as the
-  // corridor, which is what sells depth through the glass.
-  const px = shift * 0.35;
-  const base = FLOOR_Y - 40;
-
-  g.save();
-  /*
-   * The sky is the brightest thing in the scene, and it has to be: it is
-   * the only surface behind the wall, so it is what the window openings
-   * read against. A flat low-alpha dusk fill (the first version) left the
-   * openings almost the same value as the wall around them, which is why
-   * the windows did not read as windows at all.
-   */
-  const sky = g.createLinearGradient(0, 0, 0, base);
-  sky.addColorStop(0, rgba(palette.dusk, 0.95));
-  sky.addColorStop(0.65, rgba(palette.dusk, 0.6));
-  sky.addColorStop(1, rgba(palette.dusk, 0.3));
-  g.fillStyle = sky;
-  g.fillRect(0, 0, ctx.W, base);
-
-  for (const b of buildings) {
-    const bx = b.x + px;
-    if (bx + b.w < -80 || bx > ctx.W + 80) continue;
-    g.fillStyle = palette.ink;
-    g.fillRect(bx, base - b.h, b.w, b.h);
-    if (b.antenna) {
-      g.fillRect(bx + b.w / 2 - 1.5, base - b.h - 26, 3, 26);
-    }
-    for (const win of b.windows) {
-      if (!win.lit) continue;
-      // Two passes: a soft bleed around the pane, then the pane. Same
-      // reason litWindow() draws twice — a single flat rect reads as a
-      // grey square rather than as a light that is on.
-      g.fillStyle = rgba(palette.bone, 0.16);
-      g.fillRect(bx + win.x - 3, base - b.h + win.y - 3, 14, 17);
-      g.fillStyle = rgba(palette.bone, 0.82);
-      g.fillRect(bx + win.x, base - b.h + win.y, 8, 11);
-    }
-  }
-  g.restore();
+function inputPressed(ctx, action) {
+  return ctx.input.pressed(action);
 }
 
-function drawBackWall(g, ctx, shift) {
-  const { W, palette } = ctx;
-  const wallTop = 96;
-
-  /*
-   * The wall is drawn near-black, not in flat --shadow.
-   *
-   * The first version filled this whole band with solid --shadow
-   * (#3b342e), and because the wall is roughly 60% of the frame that one
-   * fill turned the entire scene into an even mid-brown field: the desk,
-   * the chair, the doors and the walker were all ink-on-brown at almost
-   * the same contrast, and the lamp had nothing dark to be bright
-   * against. The scene read as a murky rectangle.
-   *
-   * A night interior only works if most of the frame is genuinely dark
-   * and light is scarce and local. So: an ink ground, a soft --shadow
-   * wash that falls off toward the floor, and actual pools of light cast
-   * by the things that emit it (drawn by their own draw functions).
-   */
-  g.fillStyle = palette.ink;
-  g.fillRect(0, wallTop, W, FLOOR_Y - wallTop);
-  const wash = g.createLinearGradient(0, wallTop, 0, FLOOR_Y);
-  wash.addColorStop(0, rgba(palette.shadow, 0.75));
-  wash.addColorStop(0.55, rgba(palette.shadow, 0.34));
-  wash.addColorStop(1, rgba(palette.shadow, 0.08));
-  g.fillStyle = wash;
-  g.fillRect(0, wallTop, W, FLOOR_Y - wallTop);
-
-  /*
-   * Windows sit HALFWAY BETWEEN doors, not on the door grid.
-   *
-   * The first version started this loop at i = -1 with an offset that put
-   * a window at world x 710 — ten units from the stairwell at 700 — so
-   * the corridor's first window was drawn inside the stairs and neither
-   * read. Offsetting forward by half a door spacing puts the first
-   * window between doors 1 and 2 and every later one between a pair,
-   * whatever DOOR_SPACING is changed to. The stretch before door 1 gets
-   * no window on purpose: the stairwell is the feature there.
-   */
-  const windowX = (i) => FIRST_DOOR_X + DOOR_SPACING / 2 + i * DOOR_SPACING;
-
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 10; i += 1) {
-    const wx = windowX(i) + shift;
-    if (wx + 150 < 0 || wx > W) continue;
-    g.fillRect(wx, wallTop + 46, 150, 150);
-  }
-  g.restore();
-
-  // Window frames and sills, drawn back over the holes.
-  for (let i = 0; i < 10; i += 1) {
-    const wx = windowX(i) + shift;
-    if (wx + 150 < 0 || wx > W) continue;
-    g.strokeStyle = palette.ink;
-    g.lineWidth = 3;
-    g.strokeRect(wx, wallTop + 46, 150, 150);
-    g.beginPath();
-    g.moveTo(wx + 75, wallTop + 46);
-    g.lineTo(wx + 75, wallTop + 196);
-    g.moveTo(wx, wallTop + 121);
-    g.lineTo(wx + 150, wallTop + 121);
-    g.stroke();
-    // The city outside is brighter than the corridor, so the opening
-    // throws a wedge of light onto the wall and the floor below it.
-    const spill = g.createLinearGradient(0, wallTop + 196, 0, FLOOR_Y);
-    spill.addColorStop(0, rgba(palette.bone, 0.16));
-    spill.addColorStop(1, rgba(palette.bone, 0));
-    g.fillStyle = spill;
-    g.fillRect(wx - 20, wallTop + 196, 190, FLOOR_Y - wallTop - 196);
-    g.fillStyle = rgba(palette.bone, 0.2);
-    g.fillRect(wx - 6, wallTop + 194, 162, 4);
-  }
-
-  /*
-   * Ceiling lights, one per door bay. A corridor with no light of its own
-   * is just a dark band, and the walker crossing it had nothing to be
-   * lit by between doors — the frame went dead in the gaps. These are
-   * what give the corridor rhythm and tell you it continues.
-   */
-  for (let i = -1; i < 10; i += 1) {
-    const lx = FIRST_DOOR_X + i * DOOR_SPACING + shift;
-    if (lx < -200 || lx > W + 200) continue;
-    const pool = g.createRadialGradient(lx, wallTop + 8, 0, lx, wallTop + 8, 300);
-    pool.addColorStop(0, rgba(palette.bone, 0.2));
-    pool.addColorStop(1, rgba(palette.bone, 0));
-    g.fillStyle = pool;
-    g.fillRect(lx - 300, wallTop, 600, FLOOR_Y - wallTop);
-    g.fillStyle = rgba(palette.bone, 0.55);
-    g.fillRect(lx - 26, wallTop, 52, 5);
-  }
-
-  // Ceiling line.
-  g.fillStyle = palette.ink;
-  g.fillRect(0, wallTop - 8, W, 10);
+function isControlTarget(target) {
+  return Boolean(target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea'));
 }
 
-function drawStudy(g, ctx, shift, focused = false) {
-  const { palette } = ctx;
-  const x = 150 + shift;
-  if (x > ctx.W + 200 || x < -520) return;
-
-  // The desk lamp -- the light that was on in the title screen's window.
-  // It is the brightest thing in the room and it has to look like it:
-  // a wide falloff on the wall behind it, then the hot core.
-  const lampX = x + 96;
-  const lampY = FLOOR_Y - 148;
-  const pool = g.createRadialGradient(lampX, lampY, 0, lampX, lampY, 260);
-  pool.addColorStop(0, rgba(palette.bone, 0.3));
-  pool.addColorStop(0.4, rgba(palette.bone, 0.09));
-  pool.addColorStop(1, rgba(palette.bone, 0));
-  g.fillStyle = pool;
-  g.fillRect(lampX - 260, lampY - 260, 520, 520);
-  litWindow(g, lampX - 15, lampY - 12, 30, 18, palette, 1);
-
-  // Spill on the floor beneath it.
-  halftone(g, x - 20, FLOOR_Y - 64, 300, 64, rgba(palette.bone, 0.7), 'up', 9, 31);
-
-  // Desk.
-  g.fillStyle = palette.ink;
-  g.fillRect(x + 10, FLOOR_Y - 108, 190, 12);
-  g.fillRect(x + 22, FLOOR_Y - 96, 10, 96);
-  g.fillRect(x + 178, FLOOR_Y - 96, 10, 96);
-  // Lamp arm.
-  g.fillRect(lampX - 2, lampY, 4, 44);
-  g.fillRect(lampX - 22, FLOOR_Y - 112, 44, 6);
-  // Papers, catching the lamp -- brighter while the desk is the focused
-  // interactable, the same subtle cue the doors already use (their
-  // handle/border/number all step up in the same way when unlocked).
-  // No icon, per this project's do-not-add list -- brightness alone is
-  // the whole affordance.
-  g.fillStyle = rgba(palette.bone, focused ? 0.94 : 0.72);
-  g.fillRect(x + 46, FLOOR_Y - 116, 46, 9);
-  g.fillRect(x + 100, FLOOR_Y - 114, 38, 7);
-
-  // Chair, pushed back. Nobody is sitting here -- you are the one who
-  // came in after hours.
-  g.fillStyle = palette.ink;
-  g.fillRect(x + 232, FLOOR_Y - 96, 12, 96);
-  g.fillRect(x + 232, FLOOR_Y - 100, 62, 10);
-  g.fillRect(x + 284, FLOOR_Y - 60, 10, 60);
-
-  text(g, 'THE DESK', x + 16, 148, {
-    size: 15,
-    face: DISPLAY,
-    color: rgba(palette.bone, focused ? 0.7 : 0.34),
-    tracking: 3,
-  });
-}
-
-/**
- * The pinboard on the back wall: a cork board with pinned sheets, which
- * is what the design work looks like as an object in a room.
- *
- * Deliberately NOT an icon and NOT a thumbnail of real artwork. An icon
- * set is on this project's do-not-add list (root CLAUDE.md phase 4), and
- * sampling real posters into a 960x540 canvas at this scale would render
- * them as unreadable confetti. Pinned rectangles at three tones read as
- * "work on a wall" at any size, which is all this has to do.
- *
- * `focused` brightens the sheets and the pins rather than adding a
- * marker, matching how drawStudy() handles the desk.
- */
-function drawPinboard(g, ctx, shift, focused = false) {
-  const { palette } = ctx;
-  const x = PINBOARD_X + shift;
-  if (x > ctx.W + 240 || x < -240) return;
-
-  const w = 184;
-  const h = 128;
-  const top = 206;
-  const left = x - w / 2;
-  const lift = focused ? 1 : 0;
-
-  // Board.
-  fillRough(g, left, top, w, h, rgba(palette.bone, 0.07 + lift * 0.05), 311, 3);
-  strokeRough(g, left, top, w, h, rgba(palette.bone, 0.2 + lift * 0.26), 311, 3, 1.25);
-
-  // Pinned sheets. Seeded so the board looks the same every reload.
-  const rand = rng(4120);
-  for (let i = 0; i < 7; i += 1) {
-    const sw = 34 + Math.floor(rand() * 16);
-    const sh = 26 + Math.floor(rand() * 18);
-    const sx = left + 12 + (i % 4) * 42 + (rand() - 0.5) * 6;
-    const sy = top + 14 + Math.floor(i / 4) * 54 + (rand() - 0.5) * 6;
-    if (sx + sw > left + w - 8 || sy + sh > top + h - 8) continue;
-    const tone = 0.14 + (i % 3) * 0.07 + lift * 0.14;
-    fillRough(g, sx, sy, sw, sh, rgba(palette.bone, tone), 500 + i * 9, 2);
-    // One sheet in signal: the board gets the screen's accent only when
-    // you are standing at it, so it never competes with a cleared door.
-    if (i === 2 && focused) {
-      fillRough(g, sx, sy, sw, 5, rgba(palette.signal, 0.75), 900, 1.5);
-    }
-    g.fillStyle = rgba(palette.bone, 0.32 + lift * 0.3);
-    g.beginPath();
-    g.arc(sx + sw / 2, sy + 3, 1.6, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  text(g, 'PINBOARD', x, top - 14, {
-    size: 12,
-    face: DISPLAY,
-    align: 'center',
-    color: rgba(palette.bone, focused ? 0.7 : 0.3),
-    tracking: 2,
-  });
-}
-
-function drawStairs(g, ctx, shift) {
-  const { palette } = ctx;
-  const x = STAIRS_X + shift;
-  if (x < -220 || x > ctx.W + 220) return;
-
-  // A recessed stairwell in the wall. Drawn as an opening rather than a
-  // door because it must never look like a sixth episode.
-  g.fillStyle = palette.ink;
-  g.fillRect(x - 62, FLOOR_Y - 168, 124, 168);
-  for (let i = 0; i < 6; i += 1) {
-    g.fillStyle = rgba(palette.bone, 0.06 + i * 0.02);
-    g.fillRect(x - 54 + i * 9, FLOOR_Y - 22 - i * 22, 108 - i * 18, 8);
-  }
-  g.strokeStyle = rgba(palette.bone, 0.3);
-  g.lineWidth = 1.75;
-  g.strokeRect(x - 62, FLOOR_Y - 168, 124, 168);
-
-  text(g, 'STAIRS', x, FLOOR_Y - 184, {
-    size: 15,
-    face: DISPLAY,
-    color: rgba(palette.bone, 0.55),
-    align: 'center',
-    tracking: 3,
-  });
-}
-
-function drawDoor(g, ctx, spot, shift, unlockAnim = null) {
-  const { palette } = ctx;
-  const x = spot.x + shift;
-  if (x < -240 || x > ctx.W + 240) return;
-
-  const { door } = spot;
-  const top = FLOOR_Y - DOOR_H;
-  const left = x - DOOR_W / 2;
-  const activeUnlock = unlockAnim && !unlockAnim.done ? unlockAnim : null;
-  const visualUnlocked = activeUnlock ? activeUnlock.triggered : door.unlocked;
-
-  // Transom above the door. Lit = open. This is the single readable
-  // signal for gating: a dark transom is a locked door, no icon needed.
-  const baseLit = visualUnlocked ? (door.cleared ? 0.55 : 1) : 0;
-  const lit =
-    activeUnlock && activeUnlock.triggered
-      ? baseLit * clamp(activeUnlock.t / UNLOCK_TRANSOM_RAMP, 0, 1)
-      : baseLit;
-  if (lit > 0) {
-    litWindow(g, left + 12, top - 34, DOOR_W - 24, 24, palette, lit);
-    // Light spilling out across the corridor floor.
-    halftone(g, left - 46, FLOOR_Y - 54, DOOR_W + 92, 54, rgba(palette.bone, 0.42 * lit), 'up', 9, spot.index * 17 + 3);
-  }
-
-  // Frame and leaf.
-  g.fillStyle = palette.ink;
-  g.fillRect(left - 10, top - 42, DOOR_W + 20, DOOR_H + 42);
-  fillRough(g, left, top, DOOR_W, DOOR_H, visualUnlocked ? palette.shadow : palette.ink, spot.index * 9 + 5, 3);
-  g.strokeStyle = visualUnlocked ? rgba(palette.bone, 0.42) : rgba(palette.bone, 0.14);
-  g.lineWidth = 1.75;
-  g.strokeRect(left, top, DOOR_W, DOOR_H);
-
-  // Handle.
-  g.fillStyle = visualUnlocked ? rgba(palette.bone, 0.6) : rgba(palette.bone, 0.16);
-  g.fillRect(left + DOOR_W - 26, top + DOOR_H / 2 - 4, 14, 8);
-
-  // Episode number, stencilled on the door.
-  text(g, String(door.number), x, top + 66, {
-    size: 44,
-    face: DISPLAY,
-    color: visualUnlocked ? rgba(palette.bone, 0.9) : rgba(palette.bone, 0.2),
-    align: 'center',
-  });
-
-  // Cleared doors get the one --signal mark on this screen.
-  if (door.cleared) {
-    g.fillStyle = palette.signal;
-    g.beginPath();
-    g.moveTo(left + DOOR_W - 4, top + 4);
-    g.lineTo(left + DOOR_W - 4, top + 30);
-    g.lineTo(left + DOOR_W - 30, top + 4);
-    g.closePath();
-    g.fill();
-  }
-
-  // Locked doors get a physical bar rather than a padlock glyph -- an
-  // icon set is on this project's do-not-add list (root CLAUDE.md phase 4).
-  if (!visualUnlocked) {
-    g.fillStyle = rgba(palette.bone, 0.22);
-    g.save();
-    g.translate(x, top + DOOR_H / 2);
-    g.rotate(-0.13);
-    g.fillRect(-DOOR_W / 2 - 12, -7, DOOR_W + 24, 14);
-    g.restore();
-  } else if (activeUnlock && activeUnlock.halves && !ctx.reducedMotion) {
-    // Broken bar halves fall away and fade after the lock snaps open.
-    const barAlpha = clamp(1 - activeUnlock.t / 1.15, 0, 1);
-    if (barAlpha > 0.01) {
-      const halfLen = DOOR_W / 2 + 12;
-      g.fillStyle = rgba(palette.bone, 0.28 * barAlpha);
-      for (const h of activeUnlock.halves) {
-        g.save();
-        g.translate(x + h.ox, top + DOOR_H / 2 + h.oy);
-        g.rotate(h.rot);
-        g.fillRect(-halfLen / 2, -7, halfLen, 14);
-        g.restore();
-      }
-    }
-  }
-}
-
-/** Drawn in its own pass after the floor — see the call site for why. */
-function drawDoorLabel(g, ctx, spot, shift, isFocused) {
-  const { palette } = ctx;
-  const x = spot.x + shift;
-  if (x < -240 || x > ctx.W + 240) return;
-  const { door } = spot;
-
-  const labelAlpha = isFocused ? 0.95 : door.unlocked ? 0.66 : 0.34;
-  text(g, door.title, x, FLOOR_Y + 38, {
-    size: 15,
-    face: DISPLAY,
-    color: rgba(palette.bone, labelAlpha),
-    align: 'center',
-    tracking: 2.4,
-  });
-  // The episode number under the title, so the play order is legible
-  // without counting doors.
-  text(g, `EPISODE ${door.number}`, x, FLOOR_Y + 58, {
-    size: 10,
-    face: BODY,
-    color: rgba(palette.bone, isFocused ? 0.55 : 0.3),
-    align: 'center',
-    tracking: 1.8,
-  });
-}
-
-function drawFloor(g, ctx, shift) {
-  const { W, H, palette } = ctx;
-  g.fillStyle = palette.ink;
-  g.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  g.fillStyle = rgba(palette.bone, 0.16);
-  g.fillRect(0, FLOOR_Y, W, 2);
-
-  // Floorboards, so walking reads as motion even on a bare stretch.
-  g.fillStyle = rgba(palette.bone, 0.05);
-  for (let i = -2; i < 40; i += 1) {
-    const bx = i * 96 + (shift % 96);
-    g.fillRect(bx, FLOOR_Y + 4, 2, H - FLOOR_Y);
-  }
-}
-
-/* -- Player + prompt ------------------------------------------------
-   Both need the walker, which lives inside createOverworld's closure.
-   They take it as an explicit argument rather than closing over it, so
-   this module stays a set of pure draw helpers that can be unit-tested
-   against a stub context. */
-
-function drawPlayerAt(g, ctx, p, shift) {
-  const { palette } = ctx;
-  const sx = p.x + shift;
-  const pose = p.vx === 0 ? 0 : Math.floor(p.walkPhase % 2) === 0 ? 1 : 2;
-
-  /*
-   * The walker is ink, standing on an ink floor, in front of a dark
-   * wall. Without deliberate separation it simply vanishes -- which it
-   * did in the first pass. Three things fix it, in this order:
-   *
-   *  1. A pale ground-glow directly under the feet, so there is
-   *     something light for the silhouette to sit against.
-   *  2. A hard contact shadow on top of that glow, which is what makes
-   *     the figure read as standing ON the floor rather than pasted over
-   *     it.
-   *  3. A rim light that is genuinely wide (4px, 0.85 alpha), not the
-   *     hairline the first version used. At this figure height a 2.5px
-   *     rim at half alpha is invisible.
-   */
-  const glow = g.createRadialGradient(sx, FLOOR_Y, 0, sx, FLOOR_Y, 96);
-  glow.addColorStop(0, rgba(palette.bone, 0.14));
-  glow.addColorStop(1, rgba(palette.bone, 0));
-  g.fillStyle = glow;
-  g.fillRect(sx - 96, FLOOR_Y - 96, 192, 192);
-
-  g.fillStyle = rgba(palette.ink, 0.95);
-  g.beginPath();
-  g.ellipse(sx, FLOOR_Y + 3, 26, 6, 0, 0, Math.PI * 2);
-  g.fill();
-
-  g.save();
-  g.translate(sx, FLOOR_Y);
-  withRim(
-    g,
-    (gg) => figure(gg, 0, 0, 108, pose, p.facing < 0),
-    -4 * p.facing,
-    -1.5,
-    rgba(palette.bone, 0.85),
-    palette.ink,
+function blocked(x, y, spots = []) {
+  if (x - PLAYER_R < 10 || x + PLAYER_R > ROOM_W - 10 || y - PLAYER_R < 74 || y + PLAYER_R > ROOM_H - 10) return true;
+  const objectBoxes = [...Object.values(OBJECTS).map((object) => object.bounds),
+    ...spots.filter((spot) => spot.kind === 'door').map((spot) => spot.bounds)];
+  return COLLIDERS.some((box) =>
+    x + PLAYER_R > box.x && x - PLAYER_R < box.x + box.w
+    && y + PLAYER_R > box.y && y - PLAYER_R < box.y + box.h,
+  ) || objectBoxes.some((box) =>
+    x + PLAYER_R > box.x && x - PLAYER_R < box.x + box.w
+    && y + PLAYER_R > box.y && y - PLAYER_R < box.y + box.h,
   );
-  g.restore();
 }
 
-function drawPromptFor(g, ctx, spot, shift) {
+function nearestWalkable(x, y, spots = []) {
+  const col = clamp(Math.floor(x / TILE), 0, ROOM_W / TILE - 1);
+  const row = clamp(Math.floor(y / TILE), 0, ROOM_H / TILE - 1);
+  for (let radius = 0; radius < 10; radius += 1) {
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+        const cx = (col + dx) * TILE + TILE / 2;
+        const cy = (row + dy) * TILE + TILE / 2;
+        if (cx >= 10 && cx <= ROOM_W - 10 && cy >= 74 && cy <= ROOM_H - 10 && !blocked(cx, cy, spots)) {
+          return { col: col + dx, row: row + dy };
+        }
+      }
+    }
+  }
+  return { col, row };
+}
+
+function findPath(start, goal, spots = []) {
+  if (!start || !goal) return [];
+  const key = (node) => `${node.col},${node.row}`;
+  const queue = [start];
+  const previous = new Map([[key(start), null]]);
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (queue.length) {
+    const current = queue.shift();
+    if (current.col === goal.col && current.row === goal.row) break;
+    for (const [dc, dr] of directions) {
+      const next = { col: current.col + dc, row: current.row + dr };
+      const nx = next.col * TILE + TILE / 2;
+      const ny = next.row * TILE + TILE / 2;
+      const nextKey = key(next);
+      if (previous.has(nextKey) || blocked(nx, ny, spots)) continue;
+      previous.set(nextKey, key(current));
+      queue.push(next);
+    }
+  }
+  if (!previous.has(key(goal))) return [];
+  const route = [];
+  let cursor = key(goal);
+  while (cursor && cursor !== key(start)) {
+    const [col, row] = cursor.split(',').map(Number);
+    route.push({ x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 });
+    cursor = previous.get(cursor);
+  }
+  return route.reverse();
+}
+
+function drawStaticRoom(g, ctx) {
   const { palette } = ctx;
-  const x = spot.x + shift;
-  const y = spot.kind === 'door' ? FLOOR_Y - 300 : FLOOR_Y - 214;
+  g.fillStyle = palette.ink;
+  g.fillRect(0, 0, ROOM_W, ROOM_H);
+  g.fillStyle = mix(palette.ink, palette.shadow, 0.1);
+  g.fillRect(8, 76, ROOM_W - 16, ROOM_H - 84);
+  for (let y = 80; y < ROOM_H - 8; y += TILE) {
+    for (let x = 8; x < ROOM_W - 8; x += TILE) {
+      if ((x / TILE + y / TILE) % 3 === 0) {
+        g.fillStyle = mix(palette.ink, palette.shadow, 0.035);
+        g.fillRect(x, y, TILE, TILE);
+      }
+      g.fillStyle = alpha(palette.bone, 0.025);
+      g.fillRect(x + 3, y + TILE - 1, TILE - 6, 1);
+    }
+  }
+  drawLampPool(g, palette);
 
-  const locked = spot.kind === 'door' && !spot.door.unlocked;
-  const line =
-    spot.kind === 'stairs'
-      ? 'Episode Explorer'
-      : spot.kind === 'desk'
-        ? 'The plain resume'
-        : spot.kind === 'pinboard'
-          ? 'The design work'
-        : locked
-          ? `Clear episode ${spot.door.number - 1} first`
-          : spot.door.cleared
-            ? 'Replay'
-            : 'Enter';
+  // The north wall frames the same night city as the title screen.
+  g.fillStyle = palette.shadow;
+  g.fillRect(0, 0, ROOM_W, 76);
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.42);
+  g.fillRect(10, 8, ROOM_W - 20, 46);
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.24);
+  g.fillRect(10, 8, ROOM_W - 20, 12);
+  for (let i = 0; i < 12; i += 1) {
+    const x = 17 + i * 37;
+    const width = 17 + (i % 3) * 4;
+    const height = 13 + ((i * 11) % 25);
+    const top = 51 - height;
+    g.fillStyle = i % 2 ? palette.ink : mix(palette.ink, palette.dusk, 0.32);
+    g.fillRect(x, top, width, height);
+    if (i % 2 === 0) {
+      g.fillRect(x + 3, top - 3, 2, 3);
+      g.fillRect(x + width - 4, top - 5, 2, 5);
+    }
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 2; col += 1) {
+        if ((i * 3 + row * 2 + col) % 7 === 0 && top + 5 + row * 6 < 52) {
+          g.fillStyle = alpha(palette.bone, 0.65);
+          g.fillRect(x + 4 + col * 7, top + 4 + row * 6, 2, 2);
+        }
+      }
+    }
+  }
+  g.strokeStyle = palette.ink;
+  g.lineWidth = 2;
+  g.strokeRect(10, 8, ROOM_W - 20, 46);
+  for (let i = 0; i <= 10; i += 1) {
+    const x = 10 + i * ((ROOM_W - 20) / 10);
+    g.fillStyle = palette.shadow;
+    g.fillRect(x, 7, 2, 48);
+  }
 
-  const label =
-    spot.kind === 'stairs'
-      ? 'THE STAIRS'
-      : spot.kind === 'desk'
-        ? 'THE DESK'
-        : spot.kind === 'pinboard'
-          ? 'THE PINBOARD'
-          : spot.door.title;
+  // A restrained rug grounds the desk area without competing with it.
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.28);
+  g.fillRect(164, 170, 142, 58);
+  g.fillStyle = alpha(palette.bone, 0.08);
+  g.fillRect(170, 176, 130, 46);
+  g.fillStyle = alpha(palette.bone, 0.12);
+  g.fillRect(180, 184, 110, 1);
+  g.fillRect(180, 213, 110, 1);
 
-  g.save();
-  g.font = `400 15px ${DISPLAY}`;
-  const w = Math.max(g.measureText(label).width, 150) + 44;
-  g.restore();
+  // Wall trim and baseboard.
+  g.fillStyle = palette.shadow;
+  g.fillRect(0, ROOM_H - 8, ROOM_W, 8);
+  g.fillRect(0, 56, 8, ROOM_H - 64);
+  g.fillRect(ROOM_W - 8, 56, 8, ROOM_H - 64);
+  g.fillStyle = alpha(palette.bone, 0.14);
+  g.fillRect(8, 76, ROOM_W - 16, 2);
+  g.fillRect(8, ROOM_H - 10, ROOM_W - 16, 1);
+}
 
-  fillRough(g, x - w / 2, y, w, 62, rgba(palette.ink, 0.94), 71, 3);
-  g.strokeStyle = rgba(palette.bone, locked ? 0.24 : 0.5);
-  g.lineWidth = 1.25;
-  g.strokeRect(x - w / 2, y, w, 62);
-
-  text(g, label, x, y + 24, {
-    size: 15,
-    face: DISPLAY,
-    color: rgba(palette.bone, locked ? 0.45 : 0.95),
-    align: 'center',
-    tracking: 2.2,
-  });
-  text(g, locked ? line : `▲ / E   ${line}`, x, y + 46, {
-    size: 12,
-    face: BODY,
-    color: locked ? rgba(palette.bone, 0.4) : palette.signal,
-    align: 'center',
-    tracking: 1.2,
-  });
-
-  // Pointer down at the door.
-  if (!ctx.reducedMotion) {
-    const bob = Math.sin(ctx.time * 3.4) * 3;
-    g.fillStyle = rgba(palette.bone, locked ? 0.2 : 0.5);
-    g.beginPath();
-    g.moveTo(x - 7, y + 72 + bob);
-    g.lineTo(x + 7, y + 72 + bob);
-    g.lineTo(x, y + 82 + bob);
-    g.closePath();
-    g.fill();
+function drawLampPool(g, palette) {
+  const matrix = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+  ];
+  const centerX = 105;
+  const centerY = 250;
+  const radiusX = 54;
+  const radiusY = 38;
+  for (let y = centerY - radiusY; y <= centerY + radiusY; y += 2) {
+    for (let x = centerX - radiusX; x <= centerX + radiusX; x += 2) {
+      const distance = ((x - centerX) / radiusX) ** 2 + ((y - centerY) / radiusY) ** 2;
+      if (distance > 1) continue;
+      const threshold = matrix[(y / 2) % 4][(x / 2) % 4] / 16;
+      const density = (1 - distance) * 0.36;
+      if (threshold < density) {
+        g.fillStyle = alpha(palette.bone, 0.12 + density * 0.18);
+        g.fillRect(x, y, 2, 2);
+      }
+    }
   }
 }
 
-function drawEnterFlash(g, ctx, entering) {
-  const { W, H, palette } = ctx;
-  const t = clamp(entering.t / 0.42, 0, 1);
-  g.fillStyle = rgba(palette.ink, t);
-  g.fillRect(0, 0, W, H);
+function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
+  const { palette } = ctx;
+  for (const spot of spots) {
+    if (spot.kind === 'door') drawDoor(g, spot, unlocks.get(spot.door.episodeId), palette);
+  }
+  drawDesk(g, OBJECTS.desk, palette, focused?.kind === 'desk', time, ctx.reducedMotion);
+  drawPinboard(g, OBJECTS.pinboard, palette, focused?.kind === 'pinboard');
+  drawStairs(g, OBJECTS.stairs, palette, focused?.kind === 'stairs');
 }
 
-export { FLOOR_Y };
+function drawDoor(g, spot, animation, palette) {
+  const x = Math.round(spot.x - 12);
+  const y = DOOR_Y - 12;
+  const started = animation?.started ?? false;
+  const unlocked = spot.door.unlocked && (!animation || started);
+  const transom = unlocked ? (animation ? clamp(animation.time / 0.8, 0, 1) : 1) : 0;
+  g.fillStyle = palette.ink;
+  g.fillRect(x - 2, y - 2, 28, 30);
+  g.fillStyle = palette.dusk;
+  g.fillRect(x, y, 24, 28);
+  g.fillStyle = palette.shadow;
+  g.fillRect(x + 3, y + 4, 18, 24);
+  g.fillStyle = transom > 0 ? alpha(palette.bone, 0.2 + transom * 0.7) : palette.ink;
+  g.fillRect(x + 5, y + 2, 14, 3);
+  g.fillStyle = palette.ink;
+  g.fillRect(x + 7, y + 9, 10, 19);
+  g.fillStyle = mix(palette.ink, palette.shadow, 0.8);
+  g.fillRect(x + 9, y + 11, 6, 17);
+  if (!unlocked) {
+    g.fillStyle = palette.shadow;
+    g.fillRect(x + 1, y + 16, 22, 3);
+    g.fillRect(x + 3, y + 20, 2, 2);
+    g.fillRect(x + 19, y + 20, 2, 2);
+  } else if (spot.door.cleared) {
+    g.fillStyle = palette.signal;
+    g.fillRect(x + 19, y + 23, 2, 2);
+  }
+  if (animation?.started && !animation.done && spot.door.unlocked) {
+    const fall = Math.max(0, (animation.time * 24) | 0);
+    g.fillStyle = palette.shadow;
+    g.fillRect(x - 1, y + 16 + fall, 12, 3);
+    g.fillRect(x + 13, y + 16 + fall, 12, 3);
+  }
+  g.fillStyle = palette.ink;
+  g.fillRect(x + 7, y - 9, 10, 7);
+  g.fillStyle = palette.dusk;
+  g.fillRect(x + 8, y - 8, 8, 5);
+  g.fillStyle = palette.bone;
+  g.font = `5px ${BODY}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(spot.door.number), spot.x, y - 6);
+  g.textAlign = 'left';
+}
+
+function drawDesk(g, spot, palette, focused, time, reducedMotion) {
+  const x = spot.x - 24;
+  const y = 207;
+  const flicker = reducedMotion ? 0.02 : (Math.sin(time * 2) + 1) * 0.02;
+  g.fillStyle = palette.ink;
+  g.fillRect(x - 1, y - 1, 50, 8);
+  g.fillStyle = focused ? palette.paper : palette.shadow;
+  g.fillRect(x, y, 48, 4);
+  g.fillStyle = palette.dusk;
+  g.fillRect(x + 1, y + 4, 46, 4);
+  g.fillStyle = palette.shadow;
+  g.fillRect(x + 4, y + 8, 4, 21);
+  g.fillRect(x + 40, y + 8, 4, 21);
+  g.fillStyle = palette.ink;
+  g.fillRect(x + 2, y + 28, 8, 2);
+  g.fillRect(x + 38, y + 28, 8, 2);
+
+  // Papers sit flat on the top, with a single ruled line each.
+  g.fillStyle = palette.bone;
+  g.fillRect(x + 6, y - 4, 15, 3);
+  g.fillRect(x + 23, y - 3, 13, 2);
+  g.fillStyle = alpha(palette.dusk, 0.65);
+  g.fillRect(x + 8, y - 3, 9, 1);
+  g.fillRect(x + 25, y - 2, 8, 1);
+
+  // A shaded lamp with a small, steady pool beneath it.
+  g.fillStyle = palette.shadow;
+  g.fillRect(x + 35, y - 12, 2, 9);
+  g.fillRect(x + 30, y - 13, 12, 3);
+  g.fillRect(x + 32, y - 10, 8, 2);
+  g.fillStyle = focused ? palette.signal : palette.paper;
+  g.fillRect(x + 35, y - 14, 2, 2);
+  g.fillStyle = alpha(palette.bone, 0.6 + (focused ? 0.2 : 0) + flicker);
+  g.fillRect(x + 36, y - 12, 1, 1);
+}
+
+function drawPinboard(g, spot, palette, focused) {
+  g.fillStyle = palette.ink;
+  g.fillRect(spot.x - 28, spot.y - 7, 56, 20);
+  g.fillStyle = palette.shadow;
+  g.fillRect(spot.x - 26, spot.y - 5, 52, 16);
+  const papers = [
+    { x: -20, y: -2, w: 12, h: 9, color: palette.bone },
+    { x: -5, y: -3, w: 13, h: 10, color: palette.paper },
+    { x: 11, y: -1, w: 11, h: 8, color: palette.dusk },
+  ];
+  for (const paper of papers) {
+    g.fillStyle = paper.color;
+    g.fillRect(spot.x + paper.x, spot.y + paper.y, paper.w, paper.h);
+    g.fillStyle = palette.ink;
+    g.fillRect(spot.x + paper.x + 2, spot.y + paper.y + 3, paper.w - 4, 1);
+  }
+  if (focused) {
+    g.fillStyle = palette.signal;
+    g.fillRect(spot.x + 19, spot.y - 2, 3, 2);
+  }
+}
+
+function drawStairs(g, spot, palette, focused) {
+  const x = spot.x - 20;
+  const y = spot.y - 18;
+  g.fillStyle = palette.ink;
+  g.fillRect(x - 2, y - 2, 44, 40);
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.36);
+  g.fillRect(x, y, 40, 36);
+  g.fillStyle = palette.ink;
+  g.fillRect(x + 4, y + 4, 32, 29);
+  for (let i = 0; i < 5; i += 1) {
+    g.fillStyle = mix(palette.ink, palette.shadow, 0.28 + i * 0.08);
+    g.fillRect(x + 4 + i * 2, y + 5 + i * 5, 32 - i * 4, 3);
+    g.fillStyle = alpha(palette.bone, 0.13);
+    g.fillRect(x + 4 + i * 2, y + 7 + i * 5, 32 - i * 4, 1);
+  }
+  g.fillStyle = focused ? palette.bone : palette.shadow;
+  g.fillRect(x - 1, y - 1, 42, 2);
+  g.fillRect(x - 1, y + 35, 42, 2);
+}
+
+function drawPlayer(g, player, palette) {
+  const frames = PLAYER_SPRITES[player.facing] ?? PLAYER_SPRITES.down;
+  const frame = player.walking ? Math.floor(player.walkDistance / 8) % 4 : 0;
+  const sprite = frames[frame];
+  const x = Math.round(player.x - 8);
+  const y = Math.round(player.y - 12);
+  for (let row = 0; row < sprite.length; row += 1) {
+    for (let col = 0; col < sprite[row].length; col += 1) {
+      const key = sprite[row][col];
+      if (key === '.') continue;
+      g.fillStyle = palette[COLOR_KEYS[key]] ?? palette.ink;
+      g.fillRect(x + col * 2, y + row * 3, 2, 3);
+    }
+  }
+}
+
+function drawPrompt(g, spot, time, palette, reducedMotion) {
+  const bob = reducedMotion ? 0 : Math.sin(time * 5) * 2;
+  g.fillStyle = palette.bone;
+  g.font = `bold 9px ${BODY}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('!', spot.x, spot.y - 22 + bob);
+  g.textAlign = 'left';
+}
+
+function drawDialogueFrame(g, palette) {
+  const y = VIEW_H - 54;
+  g.fillStyle = palette.ink;
+  g.fillRect(6, y, VIEW_W - 12, 48);
+  g.strokeStyle = palette.bone;
+  g.lineWidth = 2;
+  g.strokeRect(7, y + 1, VIEW_W - 14, 46);
+}
+
+function drawDialogueText(g, dialogue, palette) {
+  const y = (VIEW_H - 54 + 7) * PIXEL_SCALE;
+  const x = 15 * PIXEL_SCALE;
+  const line = dialogue.lines[dialogue.lineIndex];
+  const visible = line.slice(0, Math.floor(dialogue.shown));
+  g.font = `19px ${BODY}`;
+  g.fillStyle = palette.bone;
+  g.textBaseline = 'top';
+  const wrapped = wrapText(g, visible, 290 * PIXEL_SCALE);
+  wrapped.slice(0, 3).forEach((part, index) => g.fillText(part, x, y + index * 25));
+
+  const complete = dialogue.shown >= line.length;
+  if (complete && dialogue.hasChoice && dialogue.lineIndex === dialogue.lines.length - 1) {
+    g.font = `bold 19px ${BODY}`;
+    g.textBaseline = 'middle';
+    g.fillStyle = dialogue.choice === 0 ? palette.bone : alpha(palette.bone, 0.58);
+    g.fillText(`${dialogue.choice === 0 ? '>' : ' '} Open it`, 16 * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.fillStyle = dialogue.choice === 1 ? palette.bone : alpha(palette.bone, 0.58);
+    g.fillText(`${dialogue.choice === 1 ? '>' : ' '} Leave it`, 130 * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.font = `15px ${BODY}`;
+    g.fillStyle = alpha(palette.bone, 0.6);
+    g.textAlign = 'right';
+    g.fillText('Z / Enter', (VIEW_W - 14) * PIXEL_SCALE, 162 * PIXEL_SCALE);
+    g.textAlign = 'left';
+  } else {
+    g.font = `15px ${BODY}`;
+    g.fillStyle = alpha(palette.bone, 0.6);
+    g.textAlign = 'right';
+    g.textBaseline = 'middle';
+    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, 166 * PIXEL_SCALE);
+    g.textAlign = 'left';
+  }
+}
+
+function wrapText(g, value, maxWidth) {
+  const words = value.split(/\s+/);
+  const rows = [];
+  let row = '';
+  for (const word of words) {
+    const next = row ? `${row} ${word}` : word;
+    if (g.measureText(next).width > maxWidth && row) {
+      rows.push(row);
+      row = word;
+    } else {
+      row = next;
+    }
+  }
+  if (row) rows.push(row);
+  return rows;
+}

@@ -165,18 +165,19 @@ a reason to retry.
 > the bottom with letter-by-letter text and voice blips, then a choice to
 > open it."
 
-- [ ] Rebuild `src/game/scenes/overworld.js` as a **top-down pixel room**
+- [x] Rebuild `src/game/scenes/overworld.js` as a **top-down pixel room**
       (low-res canvas scaled up with crisp pixels), using an original
       character sprite with a 4-direction walk cycle (no frame snapping)
       and objects for the 5 doors, the desk (→ `/plain`), the pinboard
       (→ `/design`) and the stairs (→ `/chapters`).
-- [ ] **The dialogue box:** a black box with a white border at the bottom,
+- [x] **The dialogue box:** a black box with a white border at the bottom,
       a pixel font, typed letter by letter with a blip per letter (each
       object gets its own voice pitch), Z/Enter to advance, X to skip,
       and a choice row (`▸ Open it   Leave it`). Every object talks: locked
       doors explain themselves, the desk offers the resume.
-- [ ] Sprites and tiles come from CC0 packs (e.g. Kenney, OpenGameArt
+- [x] Sprites and tiles come from CC0 packs (e.g. Kenney, OpenGameArt
       CC0) or are drawn in code. Licences are listed in `public/CLAUDE.md`.
+- ✅ **Done 20 Dec.** Played in Chrome; `npm run verify:floor` is the test. Everything is drawn in code, so there are no packs to license.
 - **Done when:** every interactable has dialogue, the map works with
   arrows/WASD, tap-to-walk works on mobile, and the stairs and the
   ungated routes still exist (root §6 rule 1).
