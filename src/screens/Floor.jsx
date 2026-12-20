@@ -6,6 +6,7 @@ import { episodes } from '../data/episodes.js';
 import { getGame } from '../data/games.js';
 import { caseFiles } from '../data/caseFiles.js';
 import { useProgress } from '../context/ProgressContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 
 /**
@@ -38,6 +39,7 @@ const SEEN_UNLOCKED_KEY = 'tt_doors_seen_unlocked';
 export default function Floor() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { openSettings } = useSettings();
   const { isCleared, isUnlocked, cleared } = useProgress();
   const [prompt, setPrompt] = useState(null);
   const promptRef = useRef(null);
@@ -112,13 +114,15 @@ export default function Floor() {
         navigate('/plain');
       } else if (name === 'design') {
         navigate('/design');
+      } else if (name === 'music') {
+        openSettings(null, 'music');
       } else if (name === 'casefile') {
         navigate(`/case/${data.id}`);
       } else if (name === 'locked') {
         showToast('doorLocked');
       }
     },
-    [navigate, showToast],
+    [navigate, showToast, openSettings],
   );
 
   // Once the spawn has been consumed for this mount, clear it so a
@@ -147,6 +151,7 @@ export default function Floor() {
     if (prompt.kind === 'stairs') return 'The stairs. Press Enter to open the Episode Explorer.';
     if (prompt.kind === 'desk') return 'The desk. Press Enter to read the plain resume.';
     if (prompt.kind === 'pinboard') return 'The pinboard. Press Enter to open the design work.';
+    if (prompt.kind === 'piano') return 'The piano. Press Enter to pick the music.';
     if (prompt.kind === 'cabinet') return `The filing cabinet. The case file on ${prompt.title}.`;
     if (!prompt.unlocked) return `Episode ${prompt.number}, ${prompt.title}. Press Enter to hear why it is locked.`;
     return `Episode ${prompt.number}, ${prompt.title}. Press Enter to ${prompt.cleared ? 'replay' : 'open'} it.`;

@@ -1,7 +1,7 @@
 import { BODY, DISPLAY, clamp, grain, rgba, smooth, text } from '../draw.js';
 import { drawSprite, loadSheets } from '../sprites.js';
 import { alpha, mix } from '../palette.js';
-import { drawIso, loadIsoAtlas } from '../iso.js';
+import { drawIso, loadIsoAtlas, prepareIsoTint } from '../iso.js';
 
 /**
  * RUN IT -- a tiny Scratch-like script running through a Kenney isometric city.
@@ -28,11 +28,12 @@ const SCENERY_TILES = [
   'cityTiles_093.png',
 ];
 
-const COURSE_X = 414;
-const COURSE_Y = 185;
-const ISO_X = 66;
-const ISO_Y = 33;
-const RUNNER_X = 480;
+const ISO_SCALE = 0.62;
+const ISO_X = 66 * ISO_SCALE;
+const ISO_Y = 33 * ISO_SCALE;
+const COURSE_X = 220;
+const COURSE_Y = 238;
+const RUNNER_X = COURSE_X + 66 * ISO_SCALE;
 const SCRIPT_X = [278, 548];
 const SCRIPT_Y = 344;
 const SCRIPT_ROWS = 6;
@@ -47,7 +48,7 @@ const HAT_Y = 310;
 const HAT_W = SCRIPT_W;
 const HAT_H = 26;
 const RUN_X = 822;
-const RUN_Y = 86;
+const RUN_Y = 306;
 const RUN_W = 92;
 const RUN_H = 43;
 const SPEEDS = [
@@ -55,8 +56,8 @@ const SPEEDS = [
   { id: '2x', label: '2x', key: '5' },
   { id: 'step', label: 'STEP', key: 'S / TAB' },
 ];
-const SPEED_X = 586;
-const SPEED_Y = 86;
+const SPEED_X = 580;
+const SPEED_Y = 306;
 const SPEED_W = 70;
 const SPEED_GAP = 7;
 const SPEED_H = 34;
@@ -65,12 +66,13 @@ const RUN_BUDGET = 16;
 const SESSION_SECONDS = 80;
 const STEP_TIME = 0.44;
 const HOP_TIME = 0.44;
-const FAIL_TIME = 0.48;
-const FAIL_HOLD = 0.82;
+const FAIL_TIME = 0.6;
+const FAIL_HOLD = 0.35;
 const CLEAR_HOLD = 1.05;
 const SQUASH_TIME = 0.16;
 const MAX_CELLS = 11;
 const MAX_PROGRAM = 11;
+const STATUS_BOX = { x: 350, y: 267, w: 360, h: 26 };
 
 function makeBlock(type) {
   return type === REPEAT ? { type, child: STEP } : { type };
@@ -165,7 +167,78 @@ function hitRect(x, y, rect) {
   return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
-function drawIsoFallback(g, x, y, palette, kind = 'road') {
+function makeTextureCanvases(palette) {
+  if (typeof document === 'undefined') return {};
+  const createTile = (size, paint) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    paint(g, size);
+    return canvas;
+  };
+  const hud = createTile(64, (g) => {
+    for (let i = 0; i < 144; i += 1) {
+      const x = (i * 17 + 3) % 64;
+      const y = (i * 29 + 11) % 64;
+      g.fillStyle = alpha(i % 3 ? palette.bone : palette.dusk, i % 3 ? 0.19 : 0.24);
+      g.fillRect(x, y, 1, 1);
+    }
+  });
+  const paper = createTile(48, (g) => {
+    g.strokeStyle = alpha(palette.ink, 0.11);
+    g.lineWidth = 1;
+    for (let y = 5; y < 48; y += 9) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(48, y + 1);
+      g.stroke();
+    }
+    for (let i = 0; i < 20; i += 1) {
+      g.fillStyle = alpha(palette.bone, 0.32);
+      g.fillRect((i * 19 + 5) % 48, (i * 13 + 7) % 48, 1, 1);
+    }
+  });
+  const vignette = document.createElement('canvas');
+  vignette.width = 960;
+  vignette.height = 540;
+  const vg = vignette.getContext('2d');
+  if (vg) {
+    const gradient = vg.createRadialGradient(480, 252, 92, 480, 270, 570);
+    gradient.addColorStop(0, alpha(palette.ink, 0));
+    gradient.addColorStop(1, alpha(palette.ink, 0.48));
+    vg.fillStyle = gradient;
+    vg.fillRect(0, 0, 960, 540);
+  }
+  return { hud, paper, vignette };
+}
+
+function preparePatterns(g, colors) {
+  if (!colors.hudPattern && colors.textureCanvases.hud && g.createPattern) {
+    colors.hudPattern = g.createPattern(colors.textureCanvases.hud, 'repeat');
+  }
+  if (!colors.paperPattern && colors.textureCanvases.paper && g.createPattern) {
+    colors.paperPattern = g.createPattern(colors.textureCanvases.paper, 'repeat');
+  }
+}
+
+function drawTexturedPanel(g, x, y, w, h, fill, edge, pattern) {
+  g.fillStyle = fill;
+  g.fillRect(x, y, w, h);
+  if (pattern) {
+    g.save();
+    g.globalAlpha = 0.13;
+    g.fillStyle = pattern;
+    g.fillRect(x, y, w, h);
+    g.restore();
+  }
+  g.strokeStyle = edge;
+  g.lineWidth = 1;
+  g.strokeRect(x, y, w, h);
+}
+
+function drawIsoFallback(g, x, y, palette, kind = 'road', scale = ISO_SCALE) {
   const top = kind === 'water'
     ? mix(palette.dusk, palette.bone, 0.28)
     : kind === 'wall'
@@ -173,18 +246,18 @@ function drawIsoFallback(g, x, y, palette, kind = 'road') {
       : mix(palette.dusk, palette.shadow, 0.6);
   const side = mix(top, palette.ink, 0.42);
   g.beginPath();
-  g.moveTo(x + 66, y + 34);
-  g.lineTo(x + 132, y + 67);
-  g.lineTo(x + 66, y + 101);
-  g.lineTo(x, y + 67);
+  g.moveTo(x + 66 * scale, y + 34 * scale);
+  g.lineTo(x + 132 * scale, y + 67 * scale);
+  g.lineTo(x + 66 * scale, y + 101 * scale);
+  g.lineTo(x, y + 67 * scale);
   g.closePath();
   g.fillStyle = side;
   g.fill();
   g.beginPath();
-  g.moveTo(x + 66, y);
-  g.lineTo(x + 132, y + 34);
-  g.lineTo(x + 66, y + 67);
-  g.lineTo(x, y + 34);
+  g.moveTo(x + 66 * scale, y);
+  g.lineTo(x + 132 * scale, y + 34 * scale);
+  g.lineTo(x + 66 * scale, y + 67 * scale);
+  g.lineTo(x, y + 34 * scale);
   g.closePath();
   g.fillStyle = top;
   g.fill();
@@ -193,7 +266,23 @@ function drawIsoFallback(g, x, y, palette, kind = 'road') {
   g.stroke();
 }
 
-function drawPuzzleShape(g, x, y, w, h, fill, edge, { tab = true, notch = true } = {}) {
+function drawPuzzleShape(
+  g,
+  x,
+  y,
+  w,
+  h,
+  fill,
+  edge,
+  {
+    tab = true,
+    notch = true,
+    texture = null,
+    highlight = null,
+    shade = null,
+    lineWidth = 1.5,
+  } = {},
+) {
   const radius = 5;
   const center = x + w * 0.38;
   const puzzle = 15;
@@ -223,88 +312,255 @@ function drawPuzzleShape(g, x, y, w, h, fill, edge, { tab = true, notch = true }
   g.closePath();
   g.fillStyle = fill;
   g.fill();
+  if (texture || highlight || shade) {
+    g.save();
+    g.clip();
+    if (texture) {
+      g.globalAlpha = 0.1;
+      g.fillStyle = texture;
+      g.fillRect(x, y, w, h + tabHeight);
+    }
+    if (highlight) {
+      g.globalAlpha = 1;
+      g.fillStyle = highlight;
+      g.fillRect(x + radius, y + 1, Math.max(0, w - radius * 2), 1);
+    }
+    if (shade) {
+      g.fillStyle = shade;
+      g.fillRect(x + radius, y + h - 1, Math.max(0, w - radius * 2), 1);
+    }
+    g.restore();
+  }
   g.strokeStyle = edge;
-  g.lineWidth = 1.5;
+  g.lineWidth = lineWidth;
   g.stroke();
 }
 
-function drawIsoTile(g, name, x, y, palette, fallbackKind = 'road', opacity = 1) {
+function drawIsoTile(g, name, x, y, palette, fallbackKind = 'road', scale = ISO_SCALE, tint = null) {
+  if (!drawIso(g, name, x, y, scale, tint)) drawIsoFallback(g, x, y, palette, fallbackKind, scale);
+}
+
+function drawTileTexture(g, x, y, palette, scale, route = false) {
+  const top = alpha(palette.bone, route ? 0.19 : 0.12);
+  const shade = alpha(palette.ink, 0.22);
   g.save();
-  g.globalAlpha = opacity;
-  if (!drawIso(g, name, x, y, 1)) drawIsoFallback(g, x, y, palette, fallbackKind);
+  g.lineWidth = Math.max(0.55, scale);
+  g.strokeStyle = top;
+  for (let i = 0; i < 3; i += 1) {
+    const offset = (17 + i * 15) * scale;
+    g.beginPath();
+    g.moveTo(x + offset, y + (9 + i * 8) * scale);
+    g.lineTo(x + (66 - (i * 3)) * scale, y + (34 + i * 5) * scale);
+    g.lineTo(x + (112 - i * 12) * scale, y + (11 + i * 8) * scale);
+    g.stroke();
+  }
+  g.strokeStyle = shade;
+  for (let i = 1; i <= 2; i += 1) {
+    const sideY = y + (67 + i * 9) * scale;
+    g.beginPath();
+    g.moveTo(x + 7 * scale, sideY - 5 * scale);
+    g.lineTo(x + 62 * scale, sideY + 22 * scale);
+    g.moveTo(x + 70 * scale, sideY + 22 * scale);
+    g.lineTo(x + 125 * scale, sideY - 5 * scale);
+    g.stroke();
+  }
   g.restore();
+}
+
+function drawDiamond(g, x1, y1, x2, y2, x3, y3, x4, y4, fill, stroke, width = 1) {
+  g.beginPath();
+  g.moveTo(x1, y1);
+  g.lineTo(x2, y2);
+  g.lineTo(x3, y3);
+  g.lineTo(x4, y4);
+  g.closePath();
+  if (fill) {
+    g.fillStyle = fill;
+    g.fill();
+  }
+  if (stroke) {
+    g.strokeStyle = stroke;
+    g.lineWidth = width;
+    g.stroke();
+  }
+}
+
+function drawWall(g, x, y, palette, scale) {
+  const top = mix(palette.shadow, palette.paper, 0.35);
+  const left = mix(palette.dusk, palette.ink, 0.45);
+  const right = mix(palette.shadow, palette.ink, 0.36);
+  const cx = x + 66 * scale;
+  const topY = y - 28 * scale;
+  const halfX = 47 * scale;
+  const halfY = 24 * scale;
+
+  drawDiamond(
+    g, cx, topY, cx + halfX, topY + halfY, cx, topY + halfY * 2,
+    cx - halfX, topY + halfY, left, alpha(palette.bone, 0.25), 1,
+  );
+  g.beginPath();
+  g.moveTo(cx - halfX, topY + halfY);
+  g.lineTo(cx, topY + halfY * 2);
+  g.lineTo(cx, y + 35 * scale);
+  g.lineTo(cx - halfX, y + 11 * scale);
+  g.closePath();
+  g.fillStyle = left;
+  g.fill();
+  g.beginPath();
+  g.moveTo(cx, topY + halfY * 2);
+  g.lineTo(cx + halfX, topY + halfY);
+  g.lineTo(cx + halfX, y + 11 * scale);
+  g.lineTo(cx, y + 35 * scale);
+  g.closePath();
+  g.fillStyle = right;
+  g.fill();
+  drawDiamond(
+    g, cx, topY, cx + halfX, topY + halfY, cx, topY + halfY * 2,
+    cx - halfX, topY + halfY, top, alpha(palette.bone, 0.48), 1.2,
+  );
+  g.strokeStyle = alpha(palette.bone, 0.18);
+  g.lineWidth = Math.max(0.5, scale);
+  g.beginPath();
+  g.moveTo(cx - halfX + 8 * scale, topY + halfY);
+  g.lineTo(cx, topY + halfY * 2 - 4 * scale);
+  g.lineTo(cx + halfX - 8 * scale, topY + halfY);
+  g.stroke();
+}
+
+function drawRouteCell(g, x, y, index, level, palette, scale) {
+  const cx = x + 66 * scale;
+  const cy = y + 34 * scale;
+  const isGap = level.cells[index] === 1;
+  const isWallCell = level.cells[index] === 2;
+  const isGoal = index === level.length;
+
+  if (isGap) {
+    drawDiamond(
+      g,
+      x + 66 * scale, y + 5 * scale,
+      x + 125 * scale, y + 34 * scale,
+      x + 66 * scale, y + 63 * scale,
+      x + 7 * scale, y + 34 * scale,
+      mix(palette.ink, palette.dusk, 0.24),
+      mix(palette.ink, palette.shadow, 0.35),
+      4 * scale,
+    );
+    drawDiamond(
+      g,
+      x + 66 * scale, y + 15 * scale,
+      x + 108 * scale, y + 35 * scale,
+      x + 66 * scale, y + 56 * scale,
+      x + 24 * scale, y + 35 * scale,
+      mix(palette.ink, palette.dusk, 0.42),
+      alpha(palette.bone, 0.23),
+      Math.max(0.6, scale),
+    );
+    g.strokeStyle = alpha(palette.dusk, 0.7);
+    g.lineWidth = Math.max(0.6, scale);
+    g.beginPath();
+    g.moveTo(x + 43 * scale, y + 31 * scale);
+    g.lineTo(x + 66 * scale, y + 40 * scale);
+    g.lineTo(x + 87 * scale, y + 30 * scale);
+    g.stroke();
+  } else {
+    drawDiamond(
+      g,
+      x + 66 * scale, y + 3 * scale,
+      x + 129 * scale, y + 34 * scale,
+      x + 66 * scale, y + 65 * scale,
+      x + 3 * scale, y + 34 * scale,
+      null,
+      isGoal ? alpha(palette.bone, 0.72) : alpha(palette.paper, 0.42),
+      isWallCell ? 1.8 * scale : 1.15 * scale,
+    );
+    g.strokeStyle = alpha(palette.bone, isGoal ? 0.32 : 0.17);
+    g.lineWidth = Math.max(0.55, scale);
+    g.beginPath();
+    g.moveTo(x + 66 * scale, y + 10 * scale);
+    g.lineTo(x + 115 * scale, y + 34 * scale);
+    g.stroke();
+  }
+
+  if (isWallCell) drawWall(g, x, y, palette, scale);
+  if (isGoal) {
+    for (let ring = 3; ring >= 1; ring -= 1) {
+      g.fillStyle = alpha(palette.bone, 0.045 + ring * 0.018);
+      g.beginPath();
+      g.arc(cx + 16 * scale, cy - 22 * scale, (12 + ring * 5) * scale, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  text(g, String(index), cx, cy + 2 * scale, {
+    size: 8 * scale,
+    face: BODY,
+    weight: '600',
+    align: 'center',
+    color: alpha(palette.bone, isGap ? 0.62 : 0.52),
+  });
 }
 
 function drawCity(g, ctx, { level, cameraCell, tiles, colors }) {
   const { W, H, palette } = ctx;
   g.fillStyle = colors.sky;
   g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 10; i += 1) {
-    const x = (i * 127 + 21) % W;
-    const height = 22 + ((i * 37) % 46);
-    g.fillStyle = i % 2 ? colors.cityFar : colors.cityNear;
-    g.fillRect(x, 58, 68 + (i % 3) * 16, height);
-    for (let row = 0; row < 2; row += 1) {
-      g.fillStyle = colors.window;
-      g.fillRect(x + 11 + row * 22, 68 + row * 12, 4, 5);
-      g.fillRect(x + 39, 68 + row * 12, 4, 5);
-    }
-  }
-
   for (const tile of tiles) {
+    if (!tile.scenery) continue;
     const x = COURSE_X + (tile.i - cameraCell) * ISO_X - tile.lane * ISO_X;
     const y = COURSE_Y + (tile.i - cameraCell) * -ISO_Y - tile.lane * ISO_Y;
-    if (x < -132 || x > W || y < -105 || y > H) continue;
-    const kind = tile.scenery ? 'road' : level.cells[tile.i] === 1 ? 'water' : level.cells[tile.i] === 2 ? 'wall' : 'road';
-    const isGoal = !tile.scenery && tile.i === level.length;
-    const name = tile.scenery
-      ? tile.name
-      : isGoal
-        ? GOAL_TILE
-        : level.cells[tile.i] === 1
-          ? GAP_TILE
-          : level.cells[tile.i] === 2
-            ? WALL_TILE
-            : tile.i % 3
-              ? ROAD
-              : ROAD_ALT;
+    if (x < -132 * ISO_SCALE || x > W || y < -105 * ISO_SCALE || y > H) continue;
     drawIsoTile(
       g,
-      name,
+      tile.name,
       x,
       y,
       palette,
-      kind,
-      tile.scenery ? 0.76 : 1,
+      'road',
+      ISO_SCALE,
+      colors.sceneryTint,
     );
     if (tile.scenery && tile.seed % 4 === 1) {
-      drawIso(g, 'cityDetails_010.png', x + 47, y - 7, 1);
+      drawIso(g, 'cityDetails_010.png', x + 47 * ISO_SCALE, y - 7 * ISO_SCALE, ISO_SCALE, colors.sceneryTint);
     }
-    if (!tile.scenery && level.cells[tile.i] === 2) {
-      g.fillStyle = alpha(palette.ink, 0.42);
-      g.fillRect(x + 48, y + 34, 34, 9);
-    }
+    drawTileTexture(g, x, y, palette, ISO_SCALE);
   }
 
-  if (level) {
-    const goalX = COURSE_X + (level.length - cameraCell) * ISO_X;
-    const goalY = COURSE_Y + (level.length - cameraCell) * -ISO_Y;
-    const flagX = goalX + 79;
-    const flagY = goalY + 4;
-    g.strokeStyle = palette.bone;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(flagX, flagY + 28);
-    g.lineTo(flagX, flagY - 5);
-    g.stroke();
-    g.fillStyle = palette.bone;
-    g.beginPath();
-    g.moveTo(flagX, flagY - 5);
-    g.lineTo(flagX + 21, flagY + 2);
-    g.lineTo(flagX, flagY + 9);
-    g.closePath();
-    g.fill();
+  for (let i = level.length; i >= 0; i -= 1) {
+    const x = COURSE_X + (i - cameraCell) * ISO_X;
+    const y = COURSE_Y + (i - cameraCell) * -ISO_Y;
+    const isGoal = i === level.length;
+    const name = isGoal
+      ? GOAL_TILE
+      : level.cells[i] === 1
+        ? GAP_TILE
+        : level.cells[i] === 2
+          ? WALL_TILE
+          : i % 3
+            ? ROAD
+            : ROAD_ALT;
+    const kind = level.cells[i] === 1 ? 'water' : level.cells[i] === 2 ? 'wall' : 'road';
+    drawIsoTile(g, name, x, y, palette, kind, ISO_SCALE);
+    drawTileTexture(g, x, y, palette, ISO_SCALE, true);
+    drawRouteCell(g, x, y, i, level, palette, ISO_SCALE);
   }
+
+  const goalX = COURSE_X + (level.length - cameraCell) * ISO_X;
+  const goalY = COURSE_Y + (level.length - cameraCell) * -ISO_Y;
+  const flagX = goalX + 79 * ISO_SCALE;
+  const flagY = goalY + 4 * ISO_SCALE;
+  g.strokeStyle = palette.bone;
+  g.lineWidth = 2 * ISO_SCALE;
+  g.beginPath();
+  g.moveTo(flagX, flagY + 28 * ISO_SCALE);
+  g.lineTo(flagX, flagY - 5 * ISO_SCALE);
+  g.stroke();
+  g.fillStyle = palette.signal;
+  g.beginPath();
+  g.moveTo(flagX, flagY - 5 * ISO_SCALE);
+  g.lineTo(flagX + 21 * ISO_SCALE, flagY + 2 * ISO_SCALE);
+  g.lineTo(flagX, flagY + 9 * ISO_SCALE);
+  g.closePath();
+  g.fill();
 }
 
 function drawRunner(g, ctx, { level, motion, runnerPos, phase, squash, holdClock, cameraCell, colors }) {
@@ -321,17 +577,20 @@ function drawRunner(g, ctx, { level, motion, runnerPos, phase, squash, holdClock
     if (motion.type === HOP) lift = Math.sin(t * Math.PI) * 45;
     else if (motion.type === STEP && !ctx.reducedMotion) lift = Math.sin(t * Math.PI) * 3;
     else if (motion.type === 'fall') {
-      sink = t * t * 74;
-      opacity = 1 - t * 0.58;
+      sink = t * t * 94;
+      opacity = 1 - t * 0.88;
+    } else if (motion.type === 'bump') {
+      cell = motion.from - Math.sin(t * Math.PI) * 0.22;
+      sink = Math.sin(t * Math.PI) * 5;
     }
   } else if (phase === 'fail') {
-    sink = Math.min(24, holdClock * 42);
+    sink = Math.min(9, holdClock * 18);
   } else if (!ctx.reducedMotion && phase === 'edit') {
     lift = Math.sin(ctx.time * 3.1) * 1.5;
   }
 
   const groundX = RUNNER_X + (cell - cameraCell) * ISO_X;
-  const groundY = COURSE_Y + 33 + (cell - cameraCell) * -ISO_Y;
+  const groundY = COURSE_Y + 33 * ISO_SCALE + (cell - cameraCell) * -ISO_Y;
   const squashAmount = squash > 0 && !ctx.reducedMotion ? squash / SQUASH_TIME : 0;
   g.fillStyle = colors.shadow;
   g.beginPath();
@@ -377,15 +636,21 @@ function drawSpeedControls(g, ctx, speedMode, colors) {
 function drawRunButton(g, ctx, phase, runsLeft, colors) {
   const { palette } = ctx;
   const active = phase === 'edit' && runsLeft > 0;
+  const fill = active ? colors.hat : colors.panel;
   drawPuzzleShape(
     g,
     RUN_X,
     RUN_Y,
     RUN_W,
     RUN_H - 5,
-    active ? colors.hat : colors.panel,
+    fill,
     active ? colors.hatEdge : colors.edge,
-    { notch: false },
+    {
+      notch: false,
+      texture: colors.paperPattern,
+      highlight: alpha(palette.bone, 0.24),
+      shade: alpha(palette.ink, 0.2),
+    },
   );
   text(g, 'RUN', RUN_X + RUN_W / 2, RUN_Y + 25, {
     size: 17, face: DISPLAY, align: 'center',
@@ -394,7 +659,12 @@ function drawRunButton(g, ctx, phase, runsLeft, colors) {
 }
 
 function drawHat(g, ctx, colors) {
-  drawPuzzleShape(g, HAT_X, HAT_Y, HAT_W, HAT_H - 4, colors.hat, colors.hatEdge, { notch: false });
+  drawPuzzleShape(g, HAT_X, HAT_Y, HAT_W, HAT_H - 4, colors.hat, colors.hatEdge, {
+    notch: false,
+    texture: colors.paperPattern,
+    highlight: alpha(ctx.palette.bone, 0.24),
+    shade: alpha(ctx.palette.ink, 0.2),
+  });
   text(g, 'WHEN RUN CLICKED', HAT_X + 16, HAT_Y + 17, {
     size: 11, face: DISPLAY, color: ctx.palette.ink, tracking: 0.25,
   });
@@ -404,16 +674,39 @@ function drawHat(g, ctx, colors) {
   g.fill();
 }
 
-function drawBlock(g, ctx, rect, colors, { selected, active, broken, cursor }) {
+function drawBlock(g, ctx, rect, colors, { selected, active, broken, cursor, impact = false }) {
   const block = rect.block;
   const baseColor = block.type === STEP ? colors.step : block.type === HOP ? colors.hop : colors.repeat;
-  const edge = broken ? ctx.palette.signal : mix(baseColor, ctx.palette.ink, 0.57);
+  const edge = mix(baseColor, ctx.palette.ink, 0.57);
+  const shaking = impact && !ctx.reducedMotion ? Math.sin(ctx.time * 42) * 2 : 0;
+  g.save();
+  if (shaking) g.translate(shaking, 0);
   if (active || broken || selected) {
-    g.strokeStyle = broken ? ctx.palette.signal : active ? ctx.palette.bone : alpha(ctx.palette.bone, 0.72);
-    g.lineWidth = active ? 3 : 2;
-    drawPuzzleShape(g, rect.x - 3, rect.y - 2, rect.w + 6, rect.h + 4, alpha(baseColor, 0.3), g.strokeStyle);
+    if (broken) {
+      g.strokeStyle = alpha(ctx.palette.signal, impact
+        ? 0.48 + (Math.sin(ctx.time * 18) + 1) * 0.24
+        : 0.8);
+      drawPuzzleShape(
+        g,
+        rect.x - 4,
+        rect.y - 3,
+        rect.w + 8,
+        rect.h + 6,
+        alpha(ctx.palette.ink, 0),
+        g.strokeStyle,
+        { lineWidth: 4 },
+      );
+    } else {
+      g.strokeStyle = active ? ctx.palette.bone : alpha(ctx.palette.bone, 0.72);
+      g.lineWidth = active ? 3 : 2;
+      drawPuzzleShape(g, rect.x - 3, rect.y - 2, rect.w + 6, rect.h + 4, alpha(baseColor, 0.3), g.strokeStyle);
+    }
   }
-  drawPuzzleShape(g, rect.x, rect.y, rect.w, rect.h - 4, baseColor, edge);
+  drawPuzzleShape(g, rect.x, rect.y, rect.w, rect.h - 4, baseColor, edge, {
+    texture: colors.paperPattern,
+    highlight: alpha(ctx.palette.bone, 0.27),
+    shade: alpha(ctx.palette.ink, 0.23),
+  });
   if (block.type === REPEAT) {
     text(g, 'REPEAT 2', rect.x + 12, rect.y + 15, {
       size: 10, face: DISPLAY, color: ctx.palette.ink,
@@ -426,7 +719,13 @@ function drawBlock(g, ctx, rect, colors, { selected, active, broken, cursor }) {
       18,
       block.child === STEP ? colors.step : colors.hop,
       mix(block.child === STEP ? colors.step : colors.hop, ctx.palette.ink, 0.56),
-      { notch: false, tab: false },
+      {
+        notch: false,
+        tab: false,
+        texture: colors.paperPattern,
+        highlight: alpha(ctx.palette.bone, 0.2),
+        shade: alpha(ctx.palette.ink, 0.18),
+      },
     );
     text(g, block.child === STEP ? 'STEP' : 'HOP', rect.x + rect.w - 18, rect.y + 18, {
       size: 9, face: DISPLAY, align: 'center', color: ctx.palette.ink,
@@ -450,15 +749,20 @@ function drawBlock(g, ctx, rect, colors, { selected, active, broken, cursor }) {
     g.fillStyle = alpha(ctx.palette.bone, 0.55);
     g.fillRect(rect.x - 9, rect.y + rect.h / 2 - 1, 5, 2);
   }
+  if (broken) {
+    text(g, 'X', rect.x + rect.w - 13, rect.y + 13, {
+      size: 12,
+      face: DISPLAY,
+      align: 'center',
+      color: ctx.palette.signal,
+    });
+  }
+  g.restore();
 }
 
 function drawPalette(g, ctx, { level, program, colors }) {
   const { palette } = ctx;
-  g.fillStyle = colors.panel;
-  g.fillRect(32, 305, 218, 228);
-  g.strokeStyle = colors.edge;
-  g.lineWidth = 1;
-  g.strokeRect(32, 305, 218, 228);
+  drawTexturedPanel(g, 32, 305, 218, 228, colors.panel, colors.edge, colors.hudPattern);
   text(g, 'BLOCKS', PALETTE_X, 328, {
     size: 10, face: DISPLAY, color: rgba(palette.bone, 0.75), tracking: 1.1,
   });
@@ -472,7 +776,11 @@ function drawPalette(g, ctx, { level, program, colors }) {
     const x = PALETTE_X;
     const y = PALETTE_Y + index * 44;
     const fill = full ? colors.disabled : item.fill;
-    drawPuzzleShape(g, x, y, PALETTE_W, PALETTE_H - 3, fill, mix(fill, palette.ink, 0.57));
+    drawPuzzleShape(g, x, y, PALETTE_W, PALETTE_H - 3, fill, mix(fill, palette.ink, 0.57), {
+      texture: colors.paperPattern,
+      highlight: alpha(palette.bone, 0.24),
+      shade: alpha(palette.ink, 0.2),
+    });
     text(g, item.label, x + 17, y + 20, {
       size: 11, face: DISPLAY,
       color: full ? rgba(palette.bone, 0.48) : palette.ink,
@@ -486,20 +794,16 @@ function drawPalette(g, ctx, { level, program, colors }) {
   });
 }
 
-function drawScript(g, ctx, { program, cursor, pc, phase, failedSlot, colors, drag }) {
+function drawScript(g, ctx, { level, program, cursor, pc, phase, failedSlot, colors, drag }) {
   const { palette } = ctx;
-  g.fillStyle = colors.panel;
-  g.fillRect(263, 302, 668, 231);
-  g.strokeStyle = colors.edge;
-  g.lineWidth = 1;
-  g.strokeRect(263, 302, 668, 231);
+  drawTexturedPanel(g, 263, 302, 668, 231, colors.panel, colors.edge, colors.hudPattern);
   text(g, 'SCRIPT', HAT_X, 300, {
     size: 9, face: BODY, weight: '600', color: rgba(palette.bone, 0.55), tracking: 1.2,
   });
-  drawHat(g, ctx, colors);
-  text(g, 'THEN', SCRIPT_X[1], 329, {
-    size: 8, face: BODY, weight: '600', color: rgba(palette.bone, 0.4), tracking: 0.8,
+  text(g, `PAR ${level.par}  ·  ${program.length}/${level.length} BLOCKS`, 908, 300, {
+    size: 8, face: BODY, weight: '600', align: 'right', color: rgba(palette.bone, 0.58), tracking: 0.45,
   });
+  drawHat(g, ctx, colors);
 
   const layout = blockLayout(program);
   const runningBlock = phase === 'running' ? pc : -1;
@@ -508,12 +812,14 @@ function drawScript(g, ctx, { program, cursor, pc, phase, failedSlot, colors, dr
 
   layout.forEach((rect) => {
     if (drag?.kind === 'script' && drag.index === rect.index) return;
-    const broken = (phase === 'fail' || phase === 'falling') && rect.index === failedSlot;
+    const broken = (phase === 'fail' || phase === 'falling' || phase === 'bumping' || phase === 'edit')
+      && rect.index === failedSlot;
     drawBlock(g, ctx, rect, colors, {
       selected: rect.index === selectedIndex && phase === 'edit',
       active: rect.index === activeSource,
       broken,
       cursor: rect.index === cursor && phase === 'edit',
+      impact: broken && (phase === 'falling' || phase === 'bumping' || phase === 'fail'),
     });
   });
 
@@ -525,6 +831,17 @@ function drawScript(g, ctx, { program, cursor, pc, phase, failedSlot, colors, dr
     g.fillStyle = alpha(palette.bone, 0.7);
     g.fillRect(x, y + 8, 8, 2);
     g.fillRect(x + 12, y + 4, 2, 10);
+  }
+
+  if (drag?.kind === 'palette' && drag.targetIndex >= 0 && program.length < level.length) {
+    const insertion = drag.targetIndex;
+      const column = Math.min(SCRIPT_X.length - 1, Math.floor(insertion / SCRIPT_ROWS));
+      const row = insertion % SCRIPT_ROWS;
+      const lineY = SCRIPT_Y + row * SCRIPT_STEP - 3;
+      g.fillStyle = palette.bone;
+      g.fillRect(SCRIPT_X[column], lineY, SCRIPT_W, 2);
+      g.fillRect(SCRIPT_X[column] - 4, lineY - 2, 4, 6);
+      g.fillRect(SCRIPT_X[column] + SCRIPT_W, lineY - 2, 4, 6);
   }
 }
 
@@ -547,27 +864,50 @@ function drawDragPreview(g, ctx, drag, program, colors) {
   g.restore();
 }
 
-function drawStatus(g, ctx, { phase, level, levelIndex, total, score, runsLeft, elapsed, speedMode, waitingStep }) {
-  const { palette, W } = ctx;
+function drawStatus(g, ctx, { phase, level, levelIndex, total, score, runsLeft, elapsed, speedMode, waitingStep, colors }) {
+  const { palette } = ctx;
+  drawTexturedPanel(g, 36, 24, 226, 70, colors.panel, colors.edge, colors.hudPattern);
   text(g, `LEVEL ${levelIndex + 1} / ${total}`, 54, 45, {
-    size: 13, face: BODY, weight: '600', color: rgba(palette.bone, 0.78), tracking: 1.4,
-  });
-  text(g, `SCORE ${score}`, W - 54, 45, {
-    size: 15, face: DISPLAY, color: rgba(palette.bone, 0.92), align: 'right',
+    size: 13, face: BODY, weight: '600', color: rgba(palette.bone, 0.9), tracking: 1.4,
   });
   text(g, `${runsLeft} RUNS  ·  ${Math.max(0, Math.ceil(SESSION_SECONDS - elapsed))} SEC`, 54, 68, {
-    size: 10, face: BODY, weight: '600', color: rgba(palette.bone, 0.52), tracking: 1,
+    size: 10, face: BODY, weight: '600', color: rgba(palette.bone, 0.68), tracking: 1,
   });
-  const status = phase === 'fail' || phase === 'falling'
+  for (let i = 0; i < total; i += 1) {
+    g.fillStyle = i < levelIndex
+      ? palette.bone
+      : i === levelIndex
+        ? palette.paper
+        : alpha(palette.bone, 0.24);
+    g.beginPath();
+    g.arc(55 + i * 18, 83, i === levelIndex ? 4 : 3, 0, Math.PI * 2);
+    g.fill();
+    if (i === levelIndex) {
+      g.strokeStyle = alpha(palette.bone, 0.8);
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(55 + i * 18, 83, 6, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+
+  drawTexturedPanel(g, 814, 24, 116, 48, colors.panel, colors.edge, colors.hudPattern);
+  text(g, `SCORE ${score}`, 872, 53, {
+    size: 14, face: DISPLAY, color: rgba(palette.bone, 0.92), align: 'center',
+  });
+  const status = phase === 'fail' || phase === 'falling' || phase === 'bumping'
     ? 'FAILED BLOCK STAYS SELECTED'
     : phase === 'clear'
       ? `SOLVED IN ${level?.executed ?? 0}, PAR ${level?.par ?? 0}  ·  +${level?.levelScore ?? 0}`
       : phase === 'running'
         ? speedMode === 'step' && waitingStep ? 'STEP READY · PRESS SPACE' : 'RUNNING'
         : 'BUILD THE SCRIPT, THEN RUN';
-  text(g, status, W / 2, 145, {
-    size: 14, face: DISPLAY, align: 'center',
-    color: phase === 'fail' || phase === 'falling' ? palette.signal : rgba(palette.bone, 0.84),
+  drawTexturedPanel(g, STATUS_BOX.x, STATUS_BOX.y, STATUS_BOX.w, STATUS_BOX.h, colors.panel, colors.edge, colors.hudPattern);
+  text(g, status, STATUS_BOX.x + STATUS_BOX.w / 2, STATUS_BOX.y + 17, {
+    size: 11, face: DISPLAY, align: 'center',
+    color: phase === 'fail' || phase === 'falling' || phase === 'bumping'
+      ? palette.signal
+      : rgba(palette.bone, 0.84),
   });
 }
 
@@ -714,6 +1054,7 @@ export function createRunIt(config) {
     const at = clamp(index, 0, program.length);
     program.splice(at, 0, makeBlock(type));
     cursor = at;
+    failedSlot = -1;
     return true;
   }
 
@@ -721,6 +1062,7 @@ export function createRunIt(config) {
     if (index < 0 || index >= program.length) return false;
     program.splice(index, 1);
     cursor = clamp(index, 0, program.length);
+    failedSlot = -1;
     return true;
   }
 
@@ -730,6 +1072,7 @@ export function createRunIt(config) {
     if (block.type === REPEAT) block.child = (block.child + 1) % 2;
     else block.type = block.type === STEP ? HOP : STEP;
     cursor = index;
+    failedSlot = -1;
   }
 
   function moveBlock(from, to) {
@@ -738,28 +1081,30 @@ export function createRunIt(config) {
     const destination = clamp(to > from ? to - 1 : to, 0, program.length);
     program.splice(destination, 0, block);
     cursor = destination;
+    failedSlot = -1;
   }
 
-  function beginFall(ctx, slot, target) {
+  function beginFailure(ctx, slot, target) {
+    const bump = target <= level.length && level.cells[target] === 2;
     failedSlot = slot;
-    phase = 'falling';
+    phase = bump ? 'bumping' : 'falling';
     holdClock = 0;
     motion = {
-      type: 'fall',
+      type: bump ? 'bump' : 'fall',
       from: runnerPos,
-      to: Math.min(target, level.length + 1),
+      to: bump ? runnerPos : Math.min(target, level.length + 1),
       elapsed: 0,
       duration: FAIL_TIME,
     };
     waitingStep = false;
-    ctx.shake?.(2.4, 150);
+    ctx.shake?.(bump ? 3.2 : 2.4, bump ? 190 : 150);
   }
 
   function startInstruction(ctx) {
     const instruction = runProgram[pc];
     if (!instruction) {
       const lastSource = runProgram.length ? runProgram[runProgram.length - 1].source : 0;
-      beginFall(ctx, lastSource, runnerPos + 0.6);
+      beginFailure(ctx, lastSource, runnerPos + 0.6);
       return;
     }
     const { op, source } = instruction;
@@ -768,7 +1113,7 @@ export function createRunIt(config) {
 
     const target = runnerPos + SPAN[op];
     if (target > level.length || level.cells[target] !== 0) {
-      beginFall(ctx, source, target);
+      beginFailure(ctx, source, target);
       return;
     }
 
@@ -809,7 +1154,7 @@ export function createRunIt(config) {
     squash = SQUASH_TIME;
 
     const x = RUNNER_X + (runnerPos - cameraCell) * ISO_X;
-    const y = COURSE_Y + 33 + (runnerPos - cameraCell) * -ISO_Y;
+    const y = COURSE_Y + 33 * ISO_SCALE + (runnerPos - cameraCell) * -ISO_Y;
     ctx.sound?.('land');
     ctx.burst?.({
       x,
@@ -869,7 +1214,10 @@ export function createRunIt(config) {
 
   return {
     init(ctx) {
-      void loadIsoAtlas();
+      void loadIsoAtlas().then(() => {
+        prepareIsoTint(SCENERY_TILES, colors?.sceneryTint);
+        prepareIsoTint(['cityDetails_010.png'], colors?.sceneryTint);
+      });
       void loadSheets();
       levels = Array.from({ length: total }, (_, index) => {
         const generated = buildLevel(index + 1);
@@ -889,17 +1237,16 @@ export function createRunIt(config) {
       speedMode = '1x';
       colors = {
         sky: mix(ctx.palette.ink, ctx.palette.dusk, 0.48),
-        cityFar: mix(ctx.palette.ink, ctx.palette.dusk, 0.44),
-        cityNear: mix(ctx.palette.ink, ctx.palette.shadow, 0.58),
-        window: alpha(ctx.palette.bone, 0.38),
-        shadow: alpha(ctx.palette.ink, 0.56),
+        sceneryTint: mix(ctx.palette.ink, ctx.palette.dusk, 0.68),
+        shadow: alpha(ctx.palette.ink, 0.68),
         panel: alpha(ctx.palette.ink, 0.91),
         edge: alpha(ctx.palette.bone, 0.24),
-        step: mix(ctx.palette.dusk, ctx.palette.bone, 0.38),
-        hop: mix(ctx.palette.signal, ctx.palette.paper, 0.3),
+        step: mix(ctx.palette.dusk, ctx.palette.bone, 0.5),
+        hop: mix(ctx.palette.dusk, ctx.palette.paper, 0.62),
         repeat: mix(ctx.palette.paper, ctx.palette.bone, 0.62),
         hat: mix(ctx.palette.dusk, ctx.palette.paper, 0.58),
         disabled: mix(ctx.palette.ink, ctx.palette.bone, 0.23),
+        textureCanvases: makeTextureCanvases(ctx.palette),
       };
       colors.hatEdge = mix(colors.hat, ctx.palette.ink, 0.57);
 
@@ -974,7 +1321,9 @@ export function createRunIt(config) {
         } else if (phase === 'edit' && hitRect(x, y, { x: RUN_X, y: RUN_Y, w: RUN_W, h: RUN_H })) {
           startRun(ctx);
         } else if (phase === 'edit' && paletteIndex >= 0) {
-          if (program.length < level.length) drag = { kind: 'palette', type: paletteIndex };
+          if (program.length < level.length) {
+            drag = { kind: 'palette', type: paletteIndex, targetIndex: -1 };
+          }
         } else if (phase === 'edit' && block) {
           cursor = block.index;
           drag = { kind: 'script', index: block.index };
@@ -984,6 +1333,12 @@ export function createRunIt(config) {
           waitingStep = false;
         }
         pointerConsumed = true;
+      }
+
+      if (drag?.kind === 'palette' && pointer.down) {
+        drag.targetIndex = scriptAreaAt(pointer.x, pointer.y)
+          ? insertionIndexAt(pointer.x, pointer.y)
+          : -1;
       }
 
       if (drag && (pointer.released || (pointerWasDown && !pointer.down))) {
@@ -1018,7 +1373,7 @@ export function createRunIt(config) {
         if (motion) {
           motion.elapsed += dt;
           if (motion.elapsed >= motion.duration) {
-            if (motion.type === 'fall') failRun(ctx);
+            if (motion.type === 'fall' || motion.type === 'bump') failRun(ctx);
             else land(ctx);
           }
         } else if (speedMode === 'step') {
@@ -1026,20 +1381,18 @@ export function createRunIt(config) {
         } else {
           startInstruction(ctx);
         }
-        const cameraTarget = motion
-          ? motion.from + (motion.to - motion.from) * smooth(motion.elapsed / motion.duration)
-          : runnerPos;
-        cameraCell += (cameraTarget - cameraCell) * Math.min(1, dt * 5);
         return;
       }
 
       if (phase === 'falling') {
         if (motion) motion.elapsed += dt;
         if (motion && motion.elapsed >= motion.duration) failRun(ctx);
-        const cameraTarget = motion
-          ? motion.from + (motion.to - motion.from) * smooth(motion.elapsed / motion.duration)
-          : runnerPos;
-        cameraCell += (cameraTarget - cameraCell) * Math.min(1, dt * 5);
+        return;
+      }
+
+      if (phase === 'bumping') {
+        if (motion) motion.elapsed += dt;
+        if (motion && motion.elapsed >= motion.duration) failRun(ctx);
         return;
       }
 
@@ -1067,7 +1420,11 @@ export function createRunIt(config) {
       const { W, H, palette } = ctx;
       if (!colors || !level) return;
 
+      preparePatterns(g, colors);
       drawCity(g, ctx, { level, cameraCell, tiles: cityTiles, colors });
+      if (colors.textureCanvases.vignette && g.drawImage) {
+        g.drawImage(colors.textureCanvases.vignette, 0, 0, W, H);
+      }
       drawStatus(g, ctx, {
         phase,
         level: { ...level, executed, levelScore },
@@ -1078,6 +1435,7 @@ export function createRunIt(config) {
         elapsed,
         speedMode,
         waitingStep,
+        colors,
       });
       drawRunner(g, ctx, {
         level,
@@ -1090,7 +1448,7 @@ export function createRunIt(config) {
         colors,
       });
       drawPalette(g, ctx, { level, program, colors });
-      drawScript(g, ctx, { program, cursor, pc, phase, failedSlot, colors, drag });
+      drawScript(g, ctx, { level, program, cursor, pc, phase, failedSlot, colors, drag });
       drawSpeedControls(g, ctx, speedMode, colors);
       drawRunButton(g, ctx, phase, runsLeft, colors);
       drawDragPreview(g, ctx, drag, program, colors);

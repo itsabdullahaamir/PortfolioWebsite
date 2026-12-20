@@ -179,3 +179,7 @@ New file. Exports `caseFiles` and `getCaseFile(id)`, the content behind `/case/:
 ## Round 2 (20 Dec): games.js mechanic copy
 
 `brief`/`howTo`/`controls`/`goal` rewritten for THE STACK (endless mode, growth), HANDS UP (course badges, Q W E R), EVENT DAY (redesigned; `verb` is now Coordination) and RUN IT (Scratch-style blocks). These describe the mechanic only. EVENT DAY's `why` was rewritten for the new game and traces to the NaSCon/event panels (the sixteen-person volunteer panel he briefed); no beats changed anywhere.
+
+## Round 3 (20 Dec): case file roles
+
+`caseFiles.js` `roles[]`: Ibtasaam's and Rayyan's lines expanded from the architecture record in `profile/competitions.md` (backend, ADK agent, evidence tools, reviewer, feedback loop, GCP deployment; the React console, the name and its thesis, repo host). Owner asked for it ("my groupmates did alot"). Abdullah's lines unchanged.

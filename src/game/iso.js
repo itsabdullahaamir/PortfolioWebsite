@@ -3,6 +3,7 @@ const ROOT = `${BASE}sprites/kenney/iso/`;
 
 let atlas = null;
 let loading = null;
+const tintedFrames = new Map();
 
 function parseAtlas(xml, prefix) {
   const parsed = new DOMParser().parseFromString(xml, 'application/xml');
@@ -66,7 +67,30 @@ export function loadIsoAtlas() {
   return loading;
 }
 
-export function drawIso(g, name, x, y, scale = 1) {
+export function prepareIsoTint(names, tint, amount = 0.28) {
+  if (!atlas || typeof document === 'undefined') return;
+  for (const name of names) {
+    const key = `${name}|${tint}|${amount}`;
+    if (tintedFrames.has(key)) continue;
+    const frame = atlas.frames.get(name);
+    const image = atlas.images[name.startsWith('cityDetails_') ? 'cityDetails' : 'cityTiles'];
+    if (!frame || !image) continue;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = frame.w;
+    canvas.height = frame.h;
+    const context = canvas.getContext('2d');
+    if (!context) continue;
+    context.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+    context.globalCompositeOperation = 'source-atop';
+    context.globalAlpha = amount;
+    context.fillStyle = tint;
+    context.fillRect(0, 0, frame.w, frame.h);
+    tintedFrames.set(key, canvas);
+  }
+}
+
+export function drawIso(g, name, x, y, scale = 1, tint = null) {
   if (!atlas || !g.drawImage) return false;
   const frame = atlas.frames.get(name);
   const image = atlas.images[name.startsWith('cityDetails_') ? 'cityDetails' : 'cityTiles'];
@@ -74,17 +98,22 @@ export function drawIso(g, name, x, y, scale = 1) {
 
   const previousSmoothing = g.imageSmoothingEnabled;
   g.imageSmoothingEnabled = false;
-  g.drawImage(
-    image,
-    frame.x,
-    frame.y,
-    frame.w,
-    frame.h,
-    Math.round(x),
-    Math.round(y),
-    Math.round(frame.w * scale),
-    Math.round(frame.h * scale),
-  );
+  const tinted = tint && tintedFrames.get(`${name}|${tint}|0.28`);
+  if (tinted) {
+    g.drawImage(tinted, Math.round(x), Math.round(y), Math.round(frame.w * scale), Math.round(frame.h * scale));
+  } else {
+    g.drawImage(
+      image,
+      frame.x,
+      frame.y,
+      frame.w,
+      frame.h,
+      Math.round(x),
+      Math.round(y),
+      Math.round(frame.w * scale),
+      Math.round(frame.h * scale),
+    );
+  }
   g.imageSmoothingEnabled = previousSmoothing;
   return true;
 }

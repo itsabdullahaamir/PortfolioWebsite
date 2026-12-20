@@ -2,6 +2,40 @@ import { BODY, clamp } from '../draw.js';
 import { alpha, mix } from '../palette.js';
 import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
 
+const ASSET_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+let playerImagePromise;
+let pixelFontsPromise;
+
+function loadPlayerImage() {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  if (playerImagePromise) return playerImagePromise;
+  playerImagePromise = new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = `${ASSET_BASE}sprites/player.png`;
+  });
+  return playerImagePromise;
+}
+
+function loadPixelFonts() {
+  if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) {
+    return Promise.resolve();
+  }
+  if (pixelFontsPromise) return pixelFontsPromise;
+  pixelFontsPromise = Promise.all([
+    ['KenPixel', 'kenpixel.ttf'],
+    ['KenPixel High', 'kenpixel_high.ttf'],
+  ].map(([family, file]) => new FontFace(family, `url("${ASSET_BASE}fonts/${file}")`)
+    .load()
+    .then((font) => {
+      document.fonts.add(font);
+      return true;
+    })
+    .catch(() => false)));
+  return pixelFontsPromise;
+}
+
 /**
  * THE FLOOR -- a small top-down room inside the title screen's lit window.
  *
@@ -21,6 +55,7 @@ const PLAYER_R = 6;
 const INTERACT_RANGE = TILE;
 const DOOR_XS = [64, 152, 240, 328, 416];
 const DOOR_Y = 64;
+const PLAYER_ROWS = { down: 0, up: 1, left: 2, right: 3 };
 const PLAYER_SPRITES = {
   down: [
     ['..bbbb..', '.bppppb.', '.bppppb.', '..ssss..', '.ssssss.', '.s.s..s.', '.s......', '.ss..ss.'],
@@ -56,7 +91,6 @@ const COLOR_KEYS = {
 
 const DECOR = [
   { sprite: 'bookshelf', x: 170, y: 104, bounds: { x: 170, y: 104, w: 33, h: 33 } },
-  { sprite: 'piano', x: 310, y: 201, bounds: { x: 310, y: 201, w: 33, h: 16 } },
   { sprite: 'plant', x: 136, y: 204, bounds: { x: 136, y: 204, w: 16, h: 16 } },
   { sprite: 'plant2', x: 424, y: 176, bounds: { x: 424, y: 176, w: 16, h: 16 } },
 ];
@@ -69,6 +103,10 @@ const OBJECTS = {
   pinboard: {
     x: 270, y: 160, bounds: { x: 242, y: 148, w: 56, h: 24 },
     stand: { x: 270, y: 178 }, pitch: 235,
+  },
+  piano: {
+    x: 310, y: 201, bounds: { x: 310, y: 201, w: 33, h: 16 },
+    stand: { x: 326, y: 232 }, pitch: 275,
   },
   stairs: {
     x: 420, y: 230, bounds: { x: 398, y: 210, w: 44, h: 38 },
@@ -128,6 +166,7 @@ export function createOverworld(config) {
   let roomCtx;
   let mapCanvas;
   let mapCtx;
+  let playerImage = null;
   let focused = null;
   let promptKey = '';
   let path = [];
@@ -150,6 +189,7 @@ export function createOverworld(config) {
     if (spot.kind === 'stairs') return { kind: 'stairs', title: 'The stairs', hint: 'Episode Explorer: every episode, unlocked' };
     if (spot.kind === 'desk') return { kind: 'desk', title: 'The desk' };
     if (spot.kind === 'pinboard') return { kind: 'pinboard', title: 'The pinboard', hint: 'Identity systems and editorial design' };
+    if (spot.kind === 'piano') return { kind: 'piano', title: 'The piano' };
     if (spot.kind === 'cabinet') return { kind: 'cabinet', id: spot.caseFile.id, title: spot.caseFile.title };
     return {
       kind: 'door',
@@ -208,6 +248,7 @@ export function createOverworld(config) {
     if (choice !== 0) return;
     if (spot.kind === 'desk') ctx.emit('desk', {});
     else if (spot.kind === 'pinboard') ctx.emit('design', {});
+    else if (spot.kind === 'piano') ctx.emit('music', {});
     else if (spot.kind === 'cabinet') ctx.emit('casefile', { id: spot.caseFile.id });
     else if (spot.kind === 'stairs') ctx.emit('stairs', {});
     else if (spot.kind === 'door' && spot.door.unlocked) {
@@ -365,6 +406,10 @@ export function createOverworld(config) {
   return {
     init(ctx) {
       disposed = false;
+      loadPixelFonts();
+      loadPlayerImage().then((image) => {
+        if (!disposed) playerImage = image;
+      });
       roomCanvas = document.createElement('canvas');
       roomCanvas.width = VIEW_W;
       roomCanvas.height = VIEW_H;
@@ -479,7 +524,7 @@ export function createOverworld(config) {
       roomCtx.translate(VIEW_W / 2 - camera.x, VIEW_H / 2 - camera.y);
       roomCtx.drawImage(mapCanvas, 0, 0);
       drawRoomObjects(roomCtx, ctx, spots, focused, unlocks, ctx.time);
-      drawPlayer(roomCtx, player, palette);
+      drawPlayer(roomCtx, player, palette, playerImage);
       drawNightTint(roomCtx, camera, palette);
       drawWarmLights(roomCtx, spots, unlocks, palette, ctx.time, ctx.reducedMotion);
       if (focused && !dialogue) drawPrompt(roomCtx, focused, ctx.time, palette, ctx.reducedMotion);
@@ -507,6 +552,7 @@ export function createOverworld(config) {
 function dialogueLines(spot) {
   if (spot.kind === 'desk') return ['The desk. The whole resume, on one page.', 'Read it?'];
   if (spot.kind === 'pinboard') return ['Pinned up: the design work.', 'Look closer?'];
+  if (spot.kind === 'piano') return ['The piano. Choose what plays through the room.', 'Open the music settings?'];
   if (spot.kind === 'cabinet') return ['A filing cabinet. One drawer is labelled POKAYOKE.', 'Open the case file?'];
   if (spot.kind === 'stairs') return ['STAIRS. Episode Explorer, every episode.', 'Every episode, no doors.', 'Go down?'];
   if (!spot.door.unlocked) {
@@ -518,6 +564,12 @@ function dialogueLines(spot) {
     ];
   }
   return [`Door ${spot.door.number}. ${spot.door.title}.`, 'Enter?'];
+}
+
+function dialogueSpeaker(spot) {
+  if (spot.kind === 'door') return spot.door.title;
+  if (spot.kind === 'cabinet') return spot.caseFile.title;
+  return `THE ${spot.kind.toUpperCase()}`;
 }
 
 function inputPressed(ctx, action) {
@@ -609,20 +661,9 @@ function drawStaticRoom(g, ctx) {
         continue;
       }
 
-      const variant = seededTile(x / TILE, y / TILE);
-      // Dungeon sheet row 0-1 are dark floorboards; row 3 is a brick strip, not floor.
-      const tile = variant < 9 ? ['dungeon', 0, 0] : variant < 11 ? ['dungeon', 1, 0] : ['dungeon', 0, 1];
-      if (!drawFrame(g, tile, x, y, 1)) {
-        const tone = variant < 7 ? 0.3 : variant < 10 ? 0.38 : 0.44;
-        g.fillStyle = mix(palette.ink, palette.shadow, tone);
+      if (!drawFrame(g, ['dungeon', 0, 0], x, y, 1)) {
+        g.fillStyle = mix(palette.ink, palette.shadow, 0.36);
         g.fillRect(x, y, TILE, TILE);
-        g.fillStyle = alpha(palette.bone, 0.075 + variant * 0.004);
-        g.fillRect(x + 2, y + TILE - 2, TILE - 4, 1);
-        if (variant < 7) {
-          g.fillStyle = alpha(palette.ink, 0.22);
-          g.fillRect(x + 2, y + 5, TILE - 4, 1);
-          g.fillRect(x + 2, y + 11, TILE - 4, 1);
-        }
       }
     }
   }
@@ -646,12 +687,6 @@ function drawStaticRoom(g, ctx) {
     g.fillRect(180, 184, 110, 1);
     g.fillRect(180, 213, 110, 1);
   }
-}
-
-function seededTile(col, row) {
-  let value = Math.imul(col + 1, 0x45d9f3b) ^ Math.imul(row + 1, 0x119de1f3);
-  value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
-  return ((value ^ (value >>> 16)) >>> 0) % 12;
 }
 
 function drawCityWindowBand(g, palette) {
@@ -694,6 +729,7 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
   drawDecor(g);
   drawDesk(g, OBJECTS.desk, palette, focused?.kind === 'desk', time, ctx.reducedMotion);
   drawPinboard(g, OBJECTS.pinboard, palette, focused?.kind === 'pinboard');
+  drawPiano(g, OBJECTS.piano, palette, focused?.kind === 'piano');
   const cabinet = spots.find((spot) => spot.kind === 'cabinet');
   if (cabinet) drawCabinet(g, cabinet, palette, focused?.kind === 'cabinet');
   drawStairs(g, OBJECTS.stairs, palette, focused?.kind === 'stairs');
@@ -701,6 +737,12 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
 
 function drawDecor(g) {
   for (const object of DECOR) drawSprite(g, object.sprite, object.x, object.y, 1);
+}
+
+function drawPiano(g, spot, palette, focused) {
+  drawSprite(g, 'piano', spot.x, spot.y, 1);
+  g.fillStyle = focused ? palette.bone : alpha(palette.bone, 0.45);
+  g.fillRect(spot.x + 7, spot.y + 15, 18, 1);
 }
 
 function drawNightTint(g, camera, palette) {
@@ -792,10 +834,10 @@ function drawDoorPlate(g, spot, y, palette) {
   g.fillStyle = palette.dusk;
   g.fillRect(spot.x - 6, y + 1, 12, 7);
   g.fillStyle = palette.bone;
-  g.font = `7px ${BODY}`;
+  g.font = `8px "KenPixel", ${BODY}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(spot.door.number), spot.x, y + 4.5);
+  g.fillText(String(spot.door.number), Math.round(spot.x), Math.round(y + 4));
   g.textAlign = 'left';
 }
 
@@ -894,10 +936,10 @@ function drawCabinet(g, spot, palette, focused) {
       g.fillRect(spot.x - 12, spot.y + 4, 24, 2);
     }
     g.fillStyle = palette.bone;
-    g.font = `4px ${BODY}`;
+    g.font = `8px "KenPixel", ${BODY}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(spot.caseFile.title.slice(0, 12), spot.x, y - 4);
+    g.fillText(spot.caseFile.title.slice(0, 12), Math.round(spot.x), Math.round(y - 4));
     g.textAlign = 'left';
     return;
   }
@@ -919,10 +961,10 @@ function drawCabinet(g, spot, palette, focused) {
   g.fillStyle = palette.ink;
   g.fillRect(x + 5, y + 25, 30, 2);
   g.fillStyle = palette.bone;
-  g.font = `4px ${BODY}`;
+  g.font = `8px "KenPixel", ${BODY}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(spot.caseFile.title.slice(0, 12), spot.x, y - 4);
+  g.fillText(spot.caseFile.title.slice(0, 12), Math.round(spot.x), Math.round(y - 4));
   g.textAlign = 'left';
 }
 
@@ -951,23 +993,33 @@ function drawStairs(g, spot, palette, focused) {
   g.fillRect(x - 1, y + 35, 42, 2);
 }
 
-function drawPlayer(g, player, palette) {
+function drawPlayer(g, player, palette, image) {
+  const frame = player.walking ? 1 + Math.floor(player.walkDistance / 8) % 2 : 0;
+  const x = Math.round(player.x - 8);
+  if (image && g.drawImage) {
+    const previousSmoothing = g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled = false;
+    const bob = frame === 1 ? -1 : 0;
+    g.drawImage(image, frame * 16, PLAYER_ROWS[player.facing] * 16, 16, 16, x, Math.round(player.y - 8 + bob), 16, 16);
+    g.imageSmoothingEnabled = previousSmoothing;
+    return;
+  }
+
   if (drawSprite(
     g,
     'player',
-    Math.round(player.x - 8),
+    x,
     Math.round(player.y - 8 - (player.walking && Math.floor(player.walkDistance / 8) % 2 ? 1 : 0)),
     1,
     player.facing === 'left',
   )) return;
   const frames = PLAYER_SPRITES[player.facing] ?? PLAYER_SPRITES.down;
-  const frame = player.walking ? Math.floor(player.walkDistance / 8) % 4 : 0;
-  const sprite = frames[frame];
-  const x = Math.round(player.x - 8);
+  const fallbackFrame = player.walking ? Math.floor(player.walkDistance / 8) % 4 : 0;
+  const fallbackSprite = frames[fallbackFrame];
   const y = Math.round(player.y - 12);
-  for (let row = 0; row < sprite.length; row += 1) {
-    for (let col = 0; col < sprite[row].length; col += 1) {
-      const key = sprite[row][col];
+  for (let row = 0; row < fallbackSprite.length; row += 1) {
+    for (let col = 0; col < fallbackSprite[row].length; col += 1) {
+      const key = fallbackSprite[row][col];
       if (key === '.') continue;
       g.fillStyle = palette[COLOR_KEYS[key]] ?? palette.ink;
       g.fillRect(x + col * 2, y + row * 3, 2, 3);
@@ -978,37 +1030,42 @@ function drawPlayer(g, player, palette) {
 function drawPrompt(g, spot, time, palette, reducedMotion) {
   const bob = reducedMotion ? 0 : Math.sin(time * 5) * 2;
   g.fillStyle = palette.bone;
-  g.font = `bold 9px ${BODY}`;
+  g.font = `8px "KenPixel", ${BODY}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('!', spot.x, spot.y - 22 + bob);
+  g.fillText('!', Math.round(spot.x), Math.round(spot.y - 22 + bob));
   g.textAlign = 'left';
 }
 
 function drawDialogueFrame(g, palette) {
-  const y = VIEW_H - 54;
+  const y = VIEW_H - 62;
   g.fillStyle = palette.ink;
-  g.fillRect(6, y, VIEW_W - 12, 48);
+  g.fillRect(6, y, VIEW_W - 12, 56);
   g.strokeStyle = palette.bone;
   g.lineWidth = 1.2;
-  g.strokeRect(7, y + 1, VIEW_W - 14, 46);
+  g.strokeRect(7, y + 1, VIEW_W - 14, 54);
 }
 
 function drawDialogueText(g, dialogue, palette) {
-  const y = (VIEW_H - 54 + 7) * PIXEL_SCALE;
+  const frameY = VIEW_H - 62;
+  const y = (frameY + 12) * PIXEL_SCALE;
   const x = 15 * PIXEL_SCALE;
   const line = dialogue.lines[dialogue.lineIndex];
   const visible = line.slice(0, Math.floor(dialogue.shown));
-  g.font = `19px ${BODY}`;
+  g.font = `32px "KenPixel High", ${BODY}`;
   g.fillStyle = palette.bone;
   g.textBaseline = 'top';
   const wrapped = wrapText(g, visible, (VIEW_W - 30) * PIXEL_SCALE);
-  wrapped.slice(0, 3).forEach((part, index) => g.fillText(part, x, y + index * 25));
+  const speaker = dialogueSpeaker(dialogue.spot);
+  g.font = `16px "KenPixel", ${BODY}`;
+  g.fillText(speaker, x, (frameY + 3) * PIXEL_SCALE);
+  g.font = `32px "KenPixel High", ${BODY}`;
+  wrapped.slice(0, 3).forEach((part, index) => g.fillText(part, x, y + index * 34));
 
   const complete = dialogue.shown >= line.length;
-  const choiceY = (VIEW_H - 18) * PIXEL_SCALE;
+  const choiceY = (VIEW_H - 12) * PIXEL_SCALE;
   if (complete && dialogue.hasChoice && dialogue.lineIndex === dialogue.lines.length - 1) {
-    g.font = `bold 19px ${BODY}`;
+    g.font = `16px "KenPixel", ${BODY}`;
     g.textBaseline = 'middle';
     if (dialogue.choice === 0) drawChoiceArrow(g, 14 * PIXEL_SCALE, choiceY, palette);
     g.fillStyle = dialogue.choice === 0 ? palette.bone : alpha(palette.bone, 0.58);
@@ -1016,17 +1073,17 @@ function drawDialogueText(g, dialogue, palette) {
     if (dialogue.choice === 1) drawChoiceArrow(g, 128 * PIXEL_SCALE, choiceY, palette);
     g.fillStyle = dialogue.choice === 1 ? palette.bone : alpha(palette.bone, 0.58);
     g.fillText('Leave it', 134 * PIXEL_SCALE, choiceY);
-    g.font = `15px ${BODY}`;
+    g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
     g.fillText('Z / Enter', (VIEW_W - 14) * PIXEL_SCALE, choiceY);
     g.textAlign = 'left';
   } else {
-    g.font = `15px ${BODY}`;
+    g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
     g.textBaseline = 'middle';
-    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, (VIEW_H - 14) * PIXEL_SCALE);
+    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, (VIEW_H - 8) * PIXEL_SCALE);
     g.textAlign = 'left';
   }
 }

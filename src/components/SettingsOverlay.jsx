@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useMusic } from '../context/MusicContext.jsx';
@@ -113,6 +113,8 @@ export default function SettingsOverlay() {
     toggle,
     set,
     settingsOpen,
+    requestedTab,
+    setRequestedTab,
     closeSettings,
     returnFocusRef,
   } = useSettings();
@@ -121,7 +123,6 @@ export default function SettingsOverlay() {
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = !motionEnabled || prefersReducedMotion;
 
-  const [activeTab, setActiveTab] = useState('audio');
   const titleId = useId();
   const idPrefix = useId();
   const dialogRef = useRef(null);
@@ -195,7 +196,7 @@ export default function SettingsOverlay() {
   // Focus the active tab when opening; return focus to the opener when closing.
   useEffect(() => {
     if (settingsOpen && !wasOpenRef.current) {
-      const idx = TABS.findIndex((tab) => tab.id === activeTab);
+      const idx = TABS.findIndex((tab) => tab.id === requestedTab);
       tabRefs.current[idx >= 0 ? idx : 0]?.focus();
     } else if (!settingsOpen && wasOpenRef.current) {
       const opener = returnFocusRef.current;
@@ -210,13 +211,13 @@ export default function SettingsOverlay() {
       }
     }
     wasOpenRef.current = settingsOpen;
-  }, [settingsOpen, activeTab, returnFocusRef]);
+  }, [settingsOpen, requestedTab, returnFocusRef]);
 
   // Keep the current track visible when opening the Music tab.
   useEffect(() => {
-    if (!settingsOpen || activeTab !== 'music') return;
+    if (!settingsOpen || requestedTab !== 'music') return;
     activeTrackRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [settingsOpen, activeTab]);
+  }, [settingsOpen, requestedTab]);
 
   const handleTabKeyDown = (event, index) => {
     let nextIndex = null;
@@ -228,14 +229,14 @@ export default function SettingsOverlay() {
 
     event.preventDefault();
     const nextTab = TABS[nextIndex];
-    setActiveTab(nextTab.id);
+    setRequestedTab(nextTab.id);
     playSound('navigate');
     tabRefs.current[nextIndex]?.focus();
   };
 
   const selectTab = (tabId) => {
-    if (tabId === activeTab) return;
-    setActiveTab(tabId);
+    if (tabId === requestedTab) return;
+    setRequestedTab(tabId);
     playSound('navigate');
   };
 
@@ -309,7 +310,7 @@ export default function SettingsOverlay() {
               className="flex shrink-0 border-b border-bone/20 px-5 sm:px-6"
             >
               {TABS.map((tab, index) => {
-                const isActive = activeTab === tab.id;
+                const isActive = requestedTab === tab.id;
                 return (
                   <button
                     key={tab.id}
@@ -337,7 +338,7 @@ export default function SettingsOverlay() {
             </div>
 
             {/* Active panel */}
-            {activeTab === 'audio' ? (
+            {requestedTab === 'audio' ? (
               <div
                 id={`${idPrefix}-panel-audio`}
                 role="tabpanel"
@@ -387,7 +388,7 @@ export default function SettingsOverlay() {
               </div>
             ) : null}
 
-            {activeTab === 'music' ? (
+            {requestedTab === 'music' ? (
               <div
                 id={`${idPrefix}-panel-music`}
                 role="tabpanel"
@@ -498,7 +499,7 @@ export default function SettingsOverlay() {
               </div>
             ) : null}
 
-            {activeTab === 'display' ? (
+            {requestedTab === 'display' ? (
               <div
                 id={`${idPrefix}-panel-display`}
                 role="tabpanel"

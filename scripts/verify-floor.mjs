@@ -200,6 +200,12 @@ console.log('=== overworld scene verification ===\n');
 
 const keyboardCases = [
   {
+    label: 'below piano facing up',
+    kind: 'piano',
+    code: 'Enter',
+    walk: [['ArrowRight', 115], ['ArrowUp', 12]],
+  },
+  {
     label: 'right of desk facing left',
     kind: 'desk',
     code: 'KeyZ',
@@ -260,6 +266,16 @@ for (const testCase of keyboardCases) {
   check(`held arrow keys focus ${testCase.label}`, prompt?.kind === testCase.kind, JSON.stringify(prompt));
   const selectCount = keyboard.sounds.filter((sound) => sound.name === 'select').length;
   pressCode(keyboard, testCase.code);
+  if (testCase.kind === 'piano') {
+    let dialogueDraws = true;
+    try {
+      keyboard.scene.draw(stubContext(), keyboard.ctx);
+    } catch (error) {
+      dialogueDraws = false;
+      console.error(`  dialogue draw error: ${error.message}`);
+    }
+    check('piano dialogue draws with its speaker label', dialogueDraws);
+  }
   check(`mapped ${testCase.code} opens ${testCase.kind} dialogue`, keyboard.sounds.filter((sound) =>
     sound.name === 'select').length > selectCount || keyboard.events.some((event) => event.name === 'locked'));
   if (testCase.kind === 'door') {
@@ -286,8 +302,12 @@ for (const testCase of keyboardCases) {
     tick(keyboard, 40);
     pressCode(keyboard, testCase.code);
     const expectedEvent = testCase.kind === 'desk' ? 'desk'
+      : testCase.kind === 'piano' ? 'music'
       : testCase.kind === 'pinboard' ? 'design' : 'stairs';
     check(`keyboard dialogue choice emits ${expectedEvent}`, keyboard.events.some((event) => event.name === expectedEvent));
+    if (testCase.kind === 'piano') {
+      check('piano emits exactly one music event', keyboard.events.filter((event) => event.name === 'music').length === 1);
+    }
   }
   keyboard.scene.dispose(keyboard.ctx);
 }
@@ -306,7 +326,7 @@ hold(wall, 'down', 60);
 check('player can move away after reaching the north wall', wall.ctx.prompt === null);
 wall.scene.dispose(wall.ctx);
 
-check('onPrompt reports stairs, desk, pinboard, cabinet and door', ['desk', 'stairs', 'pinboard', 'cabinet', 'door'].every((kind) =>
+check('onPrompt reports stairs, desk, piano, pinboard, cabinet and door', ['desk', 'stairs', 'piano', 'pinboard', 'cabinet', 'door'].every((kind) =>
   keyboardPromptKinds.has(kind)));
 
 const openDoor = makeRun({

@@ -33,7 +33,7 @@ import { setEffectsVolume } from '../lib/sound.js';
  * `sound.js`'s `setEffectsVolume()`, while `BackgroundMusic.jsx` watches
  * `masterVolume * musicVolume` for the `<audio>` element.
  *
- * `settingsOpen`, `openSettings(opener)`, `closeSettings()`, and
+ * `settingsOpen`, `openSettings(opener, tab)`, `closeSettings()`, and
  * `returnFocusRef` live here as the single source of truth for whether the
  * Settings overlay is open — shared by `SettingsOverlay.jsx` (capture-phase
  * ESC close + focus restore), `SettingsButton.jsx`, `MainMenu.jsx`, and
@@ -83,6 +83,7 @@ function loadSettings() {
 export function SettingsProvider({ children }) {
   const [settings, setSettings] = useState(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [requestedTab, setRequestedTab] = useState('audio');
   const returnFocusRef = useRef(null);
 
   useEffect(() => {
@@ -111,9 +112,10 @@ export function SettingsProvider({ children }) {
     });
   }, []);
 
-  const openSettings = useCallback((opener = null) => {
+  const openSettings = useCallback((opener = null, tab = 'audio') => {
     returnFocusRef.current =
       opener ?? (typeof document !== 'undefined' ? document.activeElement : null);
+    setRequestedTab(tab);
     setSettingsOpen(true);
   }, []);
 
@@ -127,11 +129,13 @@ export function SettingsProvider({ children }) {
       toggle,
       set,
       settingsOpen,
+      requestedTab,
+      setRequestedTab,
       openSettings,
       closeSettings,
       returnFocusRef,
     }),
-    [settings, toggle, set, settingsOpen, openSettings, closeSettings],
+    [settings, toggle, set, settingsOpen, requestedTab, openSettings, closeSettings],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

@@ -102,8 +102,25 @@ export const caseFiles = [
           'Owned the clock and the submission checklist',
         ],
       },
-      { who: 'Ibtasaam Amjad', did: ['Backend, agent workflow and the Google Cloud deployment'] },
-      { who: 'Rayyan Ahmad Sultan', did: ['The product UI, and the name'] },
+      {
+        who: 'Ibtasaam Amjad',
+        did: [
+          'Built the backend: the FastAPI service on Cloud Run that serves the API and a fallback UI',
+          'Built the agent: a Google ADK planner on Gemini that picks which checks a field needs',
+          'Built the evidence tools it calls: range, history, duplicates, dates and staleness, documents, error patterns, procedures and feedback weights',
+          'Built the reviewer that drops any finding without tool evidence and validates every answer against a schema',
+          'Built the feedback loop on Firestore that lowers a check\'s severity once analysts keep dismissing it',
+          'Deployed it on Google Cloud with no API key, a locked-down origin, rate limits and an audit log of every decision',
+        ],
+      },
+      {
+        who: 'Rayyan Ahmad Sultan',
+        did: [
+          'Built the product UI: the React platform console analysts actually work in',
+          'Named it PokaYoke, after the Japanese practice of mistake-proofing, and with it the thesis: mistakes are human, so the system should catch them',
+          'Hosts the project repository',
+        ],
+      },
     ],
     decisions: [
       {

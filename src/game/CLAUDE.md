@@ -147,3 +147,8 @@ The owner played round 1 and rejected the code-drawn art ("SVG feel"). New share
 - **RUN IT:** a 2.5D isometric city and Scratch-style blocks (STEP / HOP / REPEAT 2 under WHEN RUN CLICKED), drag or keys 1/2/3.
 - FORTY-EIGHT HOURS is unchanged and still code-drawn.
 `games.js` copy for the four changed games was proposed by the workers and applied by me; EVENT DAY's `why` was rewritten for the new mechanic. `verify:scenes` ALL PASSED, no colour literals, main bundle about 170 KB.
+
+## Round 3 (20 Dec)
+
+- **Floor:** the player uses `public/sprites/player.png` (16x16 frames, rows down/up/left/right, 3 frames each; regenerate with `python scripts/make-player-sprite.py`, every grid row must be exactly 16 characters) so walking up shows the back. One clean plank tile, no scuffs. The piano is an interactable that emits `music`. Dialogue uses `KenPixel High` (32px body) and `KenPixel` loaded via `FontFace`; if those TTFs are ever replaced, run them through fontTools first, since Chrome rejected the shipped originals with a NetworkError.
+- **RUN IT:** route cells are numbered and edged, gaps are holes, walls are tall blocks, decorative city is pushed back; a failed block gets an outline and an x (HOP is no longer red); the runner falls or bumps before resetting; HUD on solid chips with level pips; status banner above the script panel; drag shows a ghost and an insertion line; textured tops, sides and code blocks from patterns built once in init. Copilot.
