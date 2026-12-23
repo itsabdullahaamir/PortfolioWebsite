@@ -66,14 +66,7 @@
  *  - Describe the artwork, never the people in it. Many frames carry a
  *    teammate's, speaker's or athlete's name and face, and none of that
  *    is this site's to narrate.
- *  - **Never state whether a piece was accepted, adopted, published or
- *    used.** Direct instruction from the site owner, who does not
- *    remember in most cases. Describe the brief and the drawing. A
- *    caption saying a design "shipped" or "was used across the event" is
- *    a claim about someone else's decision, not about the work. The one
- *    exception is the cricket page, which is his own and where the posts
- *    plainly exist publicly; even there the captions describe layout and
- *    system rather than reach or performance.
+ *  - Describe the brief and the drawing, not whether a piece was adopted.
  *  - Placeholder names on the certificate ARE called out, since otherwise
  *    "JOHN DOE" reads as a mistake rather than as a template.
  *  - No em dashes in any string here, per the voice pass recorded in

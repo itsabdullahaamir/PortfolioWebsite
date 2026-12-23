@@ -78,7 +78,7 @@ import { useSound, hasHadUserGesture } from '../lib/sound.js';
  * and unlocks audio for the rest of that session.
  *
  * **Fixed this batch — the sting used to burn its one shot silently.**
- * A live report ("I still can't hear shit until I CLICK") turned out to
+ * A report of no sound until the first click turned out to
  * be a real bug, not just the autoplay policy described above: the old
  * effect called `playSound('intro')` and set `hasPlayedIntro = true`
  * unconditionally the instant beat 2 was reached — including when that

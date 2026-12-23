@@ -238,14 +238,8 @@ export const episodes = [
         // written in the future tense. The scale figures come from the
         // organiser's own post-event report, not from an estimate.
         //
-        // C++ FaceOff and Speed Programming are ONE role, not two events
-        // delivered. He was appointed Head of C++ FaceOff in February and
-        // was MOVED to Speed Programming, the larger event, in July when
-        // NaSCon was delayed. An earlier pass removed FaceOff entirely as
-        // unverified, and the pass that restored it then over-corrected
-        // into "Ran C++ FaceOff for the same event earlier that year",
-        // which claims a second delivered event that never happened.
-        // Do not reintroduce any wording that implies he ran both.
+        // C++ FaceOff and Speed Programming are one role, not two events:
+        // the appointment moved from the first to the second in July.
         timestamp: '2026',
         body: "CS Event Head for Speed Programming at NaSCon, Pakistan's largest student-run computing competition: 99 teams, 270 participants, and a 150,000 rupee prize pool, run with a volunteer panel through a network failure on the day. Moved there from the smaller C++ FaceOff when NaSCon was delayed. Alongside it, media and marketing for TEDxFASTIslamabad, and HR Director for Isaar.",
         tags: ['NaSCon', 'Event Management', 'TEDx', 'HR'],
@@ -366,15 +360,7 @@ export const episodes = [
         link: 'https://github.com/rayyan-41/EduGap_Curriculum-Job-Listings-Gap-Identifier',
       },
       {
-        // The only outright win on the whole site. This panel used to state
-        // the placement and NOTHING about the build, because the finale
-        // project was not on record and a guess would have been the exact
-        // failure mode src/data/CLAUDE.md warns about. The gap is now
-        // closed: the repo is rayyan-41/pokayoke, read directly.
-        //
-        // The closing sentence names the contribution split for the same
-        // reason EDUGAP and TAXNET do: he has one commit in that repo and
-        // it is the plan document. Do not rewrite it into "built".
+        // The closing sentence names who did what. Keep that split.
         header: 'THE NATIONAL FINAL',
         exhibit: {
           kind: 'trophy',

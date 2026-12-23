@@ -1,18 +1,8 @@
 /**
  * Case files: the deep version of a project, behind /case/:id.
  *
- * PokaYoke's lines come from profile/competitions.md, which records the
- * PokaYoke build from the public repository (rayyan-41/pokayoke) and the
- * site owner's own LinkedIn write-up. Two rules from profile/CLAUDE.md bind
- * this file harder than any other on the site:
- *  - Never upgrade a role. The split below is the documented one: Abdullah
- *    owned framing, the stack plan, evaluation, the SOP library, adversarial
- *    testing and the pitch; Ibtasaam built the backend, agent and deploy;
- *    Rayyan built the product UI. Do not rewrite "planned" into "built".
- *  - Never invent a number.
- * DRAFT: awaiting the owner's approval (docs/TODO.md Step 8).
- * `changes` was drafted by Claude with the owner's go-ahead (23 Dec 2026).
- * Each line follows from a limit already stated in the same case.
+ * Every line traces to a public repository or the event record. Credit is
+ * split the way the work was; do not merge or upgrade anyone's role.
  */
 
 export const caseFiles = [
@@ -142,11 +132,7 @@ export const caseFiles = [
     ],
   },
   {
-    // Sources: the public repo's README, core/rules.yaml and core/routing.yaml
-    // (read 22 Dec 2026) and profile/competitions.md section 3. Wording rule:
-    // a team of four in which Abdullah wrote the whole system. Never "solo".
-    // The other three members' work is not on record; ask, do not guess.
-    // DRAFT: awaiting the owner's approval.
+    // Sources: the public repo's README, core/rules.yaml and core/routing.yaml.
     id: 'parwana',
     episodeId: 'competitions',
     code: 'CASE 02',
@@ -272,8 +258,7 @@ export const caseFiles = [
     ],
   },
   {
-    // Sources: git blame on ALI-Z-Ather/CityMind (read 23 Dec 2026). The owner
-    // said to trust the commits. Teammate names are from the repo's PROJECT_MAP.md.
+    // Sources: the repository's commits and its PROJECT_MAP.md.
     id: 'citymind',
     episodeId: 'projects',
     code: 'CASE 03',
