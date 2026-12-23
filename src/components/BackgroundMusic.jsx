@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { useLocation } from 'react-router-dom';
+import { useWorld } from '../lib/world.js';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useMusic } from '../context/MusicContext.jsx';
 import { playlist } from '../lib/musicPlaylist.js';
@@ -87,8 +88,9 @@ export default function BackgroundMusic() {
   const { music, masterVolume, musicVolume } = useSettings();
   const { started, trackIndex, next } = useMusic();
   const { pathname } = useLocation();
-  const inPlayRoute = pathname.startsWith('/play/');
-  const shouldPlay = music && started && playlist.length > 0;
+  const inGame = useWorld() === 'game'; // the plain site stays silent
+  const hidden = !inGame || pathname.startsWith('/play/');
+  const shouldPlay = inGame && music && started && playlist.length > 0;
   const targetVolume = Math.min(1, Math.max(0, masterVolume * musicVolume));
   const prefersReducedMotion = useReducedMotion();
   const audioRef = useRef(null);
@@ -207,16 +209,16 @@ export default function BackgroundMusic() {
         <audio
           ref={audioRef}
           src={track.src}
-          preload="auto"
+          preload={inGame ? 'auto' : 'none'}
           loop={!isPlaylist}
           onEnded={isPlaylist ? next : undefined}
         />
       ) : null}
       <div
         className={
-          inPlayRoute
+          hidden
             ? 'hidden'
-            : 'fixed right-4 top-4 z-50 flex items-start gap-2 print:hidden sm:right-8 sm:top-6'
+            : `fixed right-4 z-50 flex items-start gap-2 print:hidden sm:right-8 ${pathname === '/game' ? 'top-[4.75rem] sm:top-[5.25rem]' : 'top-4 sm:top-6'}`
         }
       >
         <SettingsButton />

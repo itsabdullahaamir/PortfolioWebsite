@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { useWorld } from '../lib/world.js';
 import { caseFiles, getCaseFile } from '../data/caseFiles.js';
 import { useGameReducedMotion } from '../components/game/material.js';
 import ColdOpen from '../components/casefile/ColdOpen.jsx';
@@ -19,6 +20,7 @@ export default function CaseFileStory() {
   const { id } = useParams();
   const caseFile = getCaseFile(id);
   const reduced = useGameReducedMotion();
+  const plain = useWorld() === 'plain';
 
   if (!caseFile) {
     return (
@@ -33,8 +35,10 @@ export default function CaseFileStory() {
   const next = caseFiles[(caseFiles.indexOf(caseFile) + 1) % caseFiles.length];
   const links = (
     <>
-      <Link to={`/chapters/${caseFile.episodeId}`} className={NAV_LINK}>◂ Back to the episode</Link>
-      <Link to="/plain" className={NAV_LINK}>▤ Plain resume</Link>
+      {plain
+        ? <Link to="/" className={NAV_LINK}>◂ Back to the portfolio</Link>
+        : <Link to={`/chapters/${caseFile.episodeId}`} className={NAV_LINK}>◂ Back to the episode</Link>}
+      <Link to="/plain" className={NAV_LINK}>▤ {plain ? 'Full record' : 'Plain resume'}</Link>
     </>
   );
 

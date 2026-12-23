@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useReducedMotion } from 'framer-motion';
+import ResumeDownload from '../components/ResumeDownload.jsx';
 import DossierEntry from '../components/DossierEntry.jsx';
 import { episodes, PLAIN_SECTIONS } from '../data/episodes.js';
 import { profile } from '../data/profile.js';
@@ -133,11 +134,6 @@ import { useSettings } from '../context/SettingsContext.jsx';
  * hiding rules, just not sufficient on its own for the collapse/expand
  * behavior).
  */
-
-const PDFS = [
-  { file: 'Abdullah-Aamir-Resume-Short.pdf', title: 'Short', note: 'One page. The highlights.' },
-  { file: 'Abdullah-Aamir-Resume.pdf', title: 'Full', note: 'Seven pages. Every role, project and award.' },
-];
 
 /** Deterministic id fragment from arbitrary content — never an array index. */
 function slug(str) {
@@ -308,7 +304,6 @@ const CONTROL_BUTTON =
 
 export default function PlainResume() {
   const { showToast } = useToast();
-  const chooser = useRef(null);
   const { motion: motionEnabled } = useSettings();
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = prefersReducedMotion || !motionEnabled;
@@ -466,7 +461,7 @@ export default function PlainResume() {
     // containing-block chain entirely. `dossier` is the print block's
     // scope root (../index.css) so those rules can never leak onto the
     // three game screens, which have no print styling of their own.
-    <main className="dossier relative min-h-screen bg-paper text-ink">
+    <main className="dossier relative min-h-screen bg-bone text-ink">
       <div className="dossier-grid mx-auto flex max-w-[80rem] flex-col gap-10 px-6 py-10 lg:grid lg:grid-cols-[16rem_1fr] lg:items-start lg:gap-12 lg:px-10 lg:py-14">
         {/* LEFT RAIL. Sticky as one block on desktop; a plain stack (no
             sticky) on mobile except for the nav, which pins on its own —
@@ -528,7 +523,7 @@ export default function PlainResume() {
               entirely on desktop, so nothing shows there regardless. */}
           <nav
             aria-label="Sections"
-            className="dossier-chrome hud-clear hud-clear-wide-reset order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-paper px-6 pb-1.5 pt-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
+            className="dossier-chrome hud-clear hud-clear-wide-reset order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-bone px-6 pb-1.5 pt-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
           >
             {sectionViews.map((section) => {
               const isActive = section.id === activeSectionId;
@@ -571,41 +566,12 @@ export default function PlainResume() {
               the resulting printout (see this batch's report). */}
           <div className="order-2 flex flex-col">
             {/* Rebuilt with `npm run resume:pdf` whenever resume copy changes. */}
-            <button
-              type="button"
-              onClick={() => chooser.current.showModal()}
+            <ResumeDownload
+              onDownload={() => showToast('pdfDownload')}
               className="dossier-chrome border-2 border-signal bg-signal px-4 py-3 text-center font-display text-xs uppercase tracking-[0.16em] text-bone transition-colors duration-150 hover:border-ink hover:bg-ink"
             >
               Download PDF
-            </button>
-            <dialog
-              ref={chooser}
-              aria-labelledby="pdf-chooser"
-              onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
-              onClick={(event) => event.target === event.currentTarget && chooser.current.close()}
-              className="m-auto w-[min(30rem,calc(100vw-2rem))] border-[3px] border-ink bg-bone p-0 text-ink backdrop:bg-ink/75"
-            >
-              <div className="p-6">
-                <h2 id="pdf-chooser" className="font-display text-lg uppercase leading-tight">Which one do you want?</h2>
-                <div className="mt-4 grid gap-3">
-                  {PDFS.map(({ file, title, note }) => (
-                    <a
-                      key={file}
-                      href={`${import.meta.env.BASE_URL}${file}`}
-                      download
-                      onClick={() => { showToast('pdfDownload'); chooser.current.close(); }}
-                      className="border-2 border-ink px-4 py-3 transition-colors duration-150 hover:bg-ink hover:text-bone"
-                    >
-                      <span className="block font-display text-sm uppercase">{title}</span>
-                      <span className="mt-1 block font-body text-sm">{note}</span>
-                    </a>
-                  ))}
-                </div>
-                <button type="button" onClick={() => chooser.current.close()} className="mt-4 font-body text-sm underline underline-offset-4">
-                  Cancel
-                </button>
-              </div>
-            </dialog>
+            </ResumeDownload>
           </div>
           <div className="order-2 -mt-7 flex flex-col gap-2 lg:order-4 lg:mt-0">
             <button
@@ -646,7 +612,7 @@ export default function PlainResume() {
               to="/"
               className="dossier-chrome font-body text-xs uppercase tracking-[0.12em] text-ink/70 underline decoration-ink/30 underline-offset-4 hover:text-ink"
             >
-              ◂ Back to the interactive site
+              ◂ Back to the portfolio
             </Link>
           </div>
         </aside>

@@ -9,7 +9,7 @@ import { useMusic } from '../context/MusicContext.jsx';
 import { useSound, hasHadUserGesture } from '../lib/sound.js';
 
 /**
- * `/` — the opening sequence: StartPrompt (beat 0, new this batch, not
+ * `/game` — the opening sequence: StartPrompt (beat 0, new this batch, not
  * in spec §4.1's original list) -> PresentsCard (beat 1) -> TitleReveal
  * (beat 2) -> MainMenu (beat 3, terminal — the interactive menu itself,
  * nothing further to auto-advance to).
@@ -123,7 +123,10 @@ export default function TitleScreen() {
   const { motion: motionEnabled } = useSettings();
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = !motionEnabled || prefersReducedMotion;
-  const [beat, setBeat] = useState(hasPlayedIntro ? BEATS.MENU : BEATS.START);
+  const [beat, setBeat] = useState(
+    // The click that led here from the plain site already unlocked sound.
+    hasPlayedIntro ? BEATS.MENU : hasHadUserGesture() ? BEATS.REVEAL : BEATS.START,
+  );
   const playSound = useSound();
   const { start: startMusic } = useMusic();
 
@@ -145,6 +148,7 @@ export default function TitleScreen() {
     if (beat !== BEATS.REVEAL || hasPlayedIntro) return undefined;
 
     let stopIntro = null;
+    let timer = 0;
     let removeGestureListeners = null;
 
     const play = () => {
@@ -170,11 +174,12 @@ export default function TitleScreen() {
     } else {
       // A gesture already happened (or the API isn't supported, in
       // which case we can't tell either way) — same immediate attempt
-      // as before.
-      play();
+      // as before. Deferred so a remount in development does not spend it.
+      timer = setTimeout(play);
     }
 
     return () => {
+      clearTimeout(timer);
       removeGestureListeners?.();
       stopIntro?.();
     };

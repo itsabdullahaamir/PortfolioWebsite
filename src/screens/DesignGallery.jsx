@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { homeOf, useWorld } from '../lib/world.js';
 import { Link } from 'react-router-dom';
 import { designCategories, designProfile, designWorks, frameIndexOf } from '../data/design.js';
 import { useSound } from '../lib/sound.js';
@@ -190,6 +191,7 @@ function Lightbox({ frames, index, onClose, onStep }) {
 }
 
 export default function DesignGallery() {
+  const world = useWorld();
   const [filter, setFilter] = useState('all');
   const [openIndex, setOpenIndex] = useState(null);
   const tileRefs = useRef({});
@@ -268,8 +270,8 @@ export default function DesignGallery() {
     <main className="night-surface relative min-h-screen bg-ink px-6 pb-20 pt-8 text-bone sm:px-10 lg:px-16">
       <div className="mx-auto max-w-6xl">
         <div className="hud-clear flex flex-wrap items-center gap-3">
-          <Link to="/" className={ACTION}>
-            <span aria-hidden="true">◂</span> {designProfile.backLabel}
+          <Link to={homeOf(world)} className={ACTION}>
+            <span aria-hidden="true">◂</span> {world === 'game' ? designProfile.backLabel : 'Back to the portfolio'}
           </Link>
           <Link to="/plain" className={ACTION}>
             <span aria-hidden="true">▤</span> {designProfile.resumeLabel}
@@ -395,8 +397,8 @@ export default function DesignGallery() {
         ))}
 
         <div className="mt-16 flex flex-wrap gap-3 border-t border-bone/15 pt-8">
-          <Link to="/" className={ACTION}>
-            <span aria-hidden="true">◂</span> {designProfile.backLabel}
+          <Link to={homeOf(world)} className={ACTION}>
+            <span aria-hidden="true">◂</span> {world === 'game' ? designProfile.backLabel : 'Back to the portfolio'}
           </Link>
           <Link to="/plain" className={ACTION}>
             <span aria-hidden="true">▤</span> {designProfile.resumeLabel}

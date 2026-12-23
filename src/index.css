@@ -361,3 +361,119 @@ html:has(.game-surface),
 html:has(.night-surface) {
   background-color: var(--ink);
 }
+
+/* The plain front page (screens/Portfolio.jsx). */
+.ink-link {
+  display: inline-block;
+  cursor: pointer;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 2px no-repeat;
+  padding-bottom: 3px;
+  transition: background-size 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ink-link:hover {
+  background-size: 0 2px;
+  background-position: 100% 100%;
+}
+
+.name-line {
+  display: block;
+  /* clip-path, not overflow: the heavy face needs room at the sides */
+  clip-path: inset(-0.1em -0.2em -0.02em -0.2em);
+}
+
+.name-line > span {
+  display: inline-block;
+  white-space: nowrap;
+  animation: name-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.name-line + .name-line > span {
+  animation-delay: 110ms;
+}
+
+@keyframes name-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+.work-row summary {
+  position: relative;
+  list-style: none;
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 0 100% no-repeat;
+  transition: background-size 350ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms, padding-left 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.work-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.work-row summary:hover {
+  background-size: 100% 100%;
+  color: var(--bone);
+  padding-left: 1rem;
+}
+
+/* A plus that loses its upright when the row opens. */
+.work-row summary::before,
+.work-row summary::after {
+  content: '';
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  width: 18px;
+  height: 3px;
+  background: currentColor;
+  transition: transform 250ms;
+}
+
+.work-row summary::after {
+  transform: rotate(90deg);
+}
+
+.work-row[open] summary::after {
+  transform: none;
+}
+
+@media (min-width: 1024px) {
+  .work-row summary {
+    padding-right: 3.5rem;
+  }
+}
+
+.fun-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+  background: var(--bone);
+  color: var(--ink);
+  padding: 1.5rem 1.75rem;
+  transition: padding 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fun-button:hover {
+  padding-inline: 2.75rem;
+}
+
+.fun-pointer {
+  animation: fun-pointer 900ms steps(2, jump-none) infinite alternate;
+}
+
+@keyframes fun-pointer {
+  to {
+    transform: translateY(6px);
+  }
+}
+
+/* A page change inside the plain half of the site. Opacity only: a transform
+   here would break every `position: fixed` child. */
+.page-in {
+  animation: page-in 250ms linear;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}

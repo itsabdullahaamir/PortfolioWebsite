@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { caseFiles } from '../data/caseFiles.js';
+import { homeOf, worldOf } from '../lib/world.js';
 
 /**
  * Global ESC handler. Not in spec §7 — direct user request: "pressing
@@ -19,7 +20,7 @@ import { caseFiles } from '../data/caseFiles.js';
  * 3. This bubble-phase listener runs last. It ignores `Escape` if
  *    `event.defaultPrevented` or `settingsOpen` is true (belt-and-
  *    suspenders against the single source of truth in `SettingsContext`).
- *    Otherwise it navigates up one route level, or on `/` opens the
+ *    Otherwise it navigates up one route level, or on `/game` opens the
  *    Settings overlay (`openSettings()`).
  *
  * Deliberately hierarchical, not history-based. `navigate(-1)` would walk
@@ -30,12 +31,13 @@ import { caseFiles } from '../data/caseFiles.js';
  * table:
  *
  *   /chapters/:id  ->  /chapters
- *   /chapters      ->  /
- *   /plain         ->  /
- *   /design        ->  /
- *   /floor         ->  /
+ *   /chapters      ->  /game
+ *   /floor         ->  /game
  *   /play/:id      ->  /floor
- *   /              ->  opens Settings overlay (already the top menu)
+ *   /game          ->  opens Settings overlay (already the top menu)
+ *   /plain         ->  /
+ *   /design        ->  /game, or / when it was opened from the plain site
+ *   /              ->  nothing
  *
  * Mounted once in `App.jsx` inside `<BrowserRouter>` and
  * `<SettingsProvider>`, outside `<Routes>`, so a single window listener
@@ -44,6 +46,8 @@ import { caseFiles } from '../data/caseFiles.js';
  * never fights a browser or OS shortcut.
  */
 function parentOf(pathname) {
+  const world = worldOf(pathname);
+  if (world === 'plain') return pathname === '/' ? null : '/';
   const caseMatch = pathname.match(/^\/case\/([^/]+)\/?$/);
   if (caseMatch) {
     const caseFile = caseFiles.find((entry) => entry.id === caseMatch[1]);
@@ -54,15 +58,7 @@ function parentOf(pathname) {
   // agrees with the "Leave the room" control inside Play.jsx. The floor
   // itself escapes to the title screen, same as /chapters.
   if (pathname.startsWith('/play/')) return '/floor';
-  if (
-    pathname === '/chapters' ||
-    pathname === '/plain' ||
-    pathname === '/design' ||
-    pathname === '/floor'
-  ) {
-    return '/';
-  }
-  return null;
+  return pathname === '/game' ? null : homeOf(world);
 }
 
 export default function EscapeBack() {
@@ -91,9 +87,10 @@ export default function EscapeBack() {
       // else returns to the previous screen, never back into a game, and
       // falls back to the hierarchy on a deep link with no trail.
       const t = trail.current;
-      const prev = location.pathname === '/' ? null : location.pathname.startsWith('/play/')
+      const game = worldOf(location.pathname) === 'game';
+      const prev = ['/', '/game'].includes(location.pathname) ? null : location.pathname.startsWith('/play/')
         ? '/floor'
-        : t.slice(0, -1).reverse().find((p) => !p.startsWith('/play/') && p !== location.pathname);
+        : t.slice(0, -1).reverse().find((p) => !p.startsWith('/play/') && p !== location.pathname && !(game && ['/', '/plain'].includes(p)));
       if (prev) {
         const i = t.lastIndexOf(prev);
         trail.current = i >= 0 ? t.slice(0, i + 1) : [...t, prev];
@@ -103,7 +100,7 @@ export default function EscapeBack() {
       if (parent) {
         event.preventDefault();
         navigate(parent);
-      } else if (location.pathname === '/') {
+      } else if (location.pathname === '/game') {
         event.preventDefault();
         event.stopPropagation();
         openSettings();

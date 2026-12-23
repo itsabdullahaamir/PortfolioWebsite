@@ -11,6 +11,8 @@
     "verify:scenes": "node scripts/verify-scenes.mjs",
     "verify:floor": "node scripts/verify-floor.mjs",
     "verify:feel": "node scripts/verify-feel.mjs",
+    "verify:forms": "node scripts/verify-forms.mjs",
+    "verify:shift": "node scripts/verify-shift.mjs",
     "resume:pdf": "node scripts/make-resume-pdf.mjs"
   },
   "dependencies": {

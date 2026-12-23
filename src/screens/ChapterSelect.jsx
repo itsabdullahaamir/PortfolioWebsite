@@ -235,7 +235,7 @@ export default function ChapterSelect() {
       {/* The floor link matters: visitors sent here by a locked door need a
           way back into the played version. */}
       <nav aria-label="Other pages" className="flex shrink-0 flex-wrap items-center gap-2 px-1 pb-1">
-        <Link to="/" className={ACTION}>
+        <Link to="/game" className={ACTION}>
           <span aria-hidden="true">◂</span> Previous menu
         </Link>
         <Link to="/floor" className={ACTION}>

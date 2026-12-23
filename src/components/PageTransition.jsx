@@ -139,6 +139,7 @@ const ROUTE_DEPTHS = [
   // /design is a reading surface one level in from the menu, same as
   // /plain — the dolly should push in from the menu and pull back out.
   [/^\/design\/?$/, 1],
+  // `/game`, the title screen, is depth 0 by default.
   // The game surface mirrors the reading surface's depths: the walkable
   // floor sits one level in from the menu (like /chapters), and a room
   // on it sits one level further (like an episode). So walking into a

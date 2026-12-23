@@ -164,7 +164,7 @@ export default function Floor() {
     <main className="game-surface relative flex min-h-screen flex-col bg-ink">
       <header className="hud-clear flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <Link
-          to="/"
+          to="/game"
           className="whitespace-nowrap font-body text-[12px] uppercase tracking-[0.14em] text-bone/60 underline decoration-2 underline-offset-4 hover:text-bone sm:text-xs sm:tracking-[0.2em]"
         >
           ◂ Title

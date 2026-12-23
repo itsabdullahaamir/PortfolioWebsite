@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { useWorld } from '../lib/world.js';
 import { useSettings } from '../context/SettingsContext.jsx';
 
 /**
@@ -32,6 +33,7 @@ import { useSettings } from '../context/SettingsContext.jsx';
 export default function AmbientLayer() {
   const prefersReducedMotion = useReducedMotion();
   const { motion } = useSettings();
+  const world = useWorld();
   const reduced = prefersReducedMotion || !motion;
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function AmbientLayer() {
     return () => document.documentElement.classList.remove('motion-off');
   }, [motion]);
 
-  if (reduced) return null;
+  if (reduced || world === 'plain') return null;
 
   return (
     <div

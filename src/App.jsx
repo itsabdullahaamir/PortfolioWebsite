@@ -1,8 +1,8 @@
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useOutlet } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ProgressProvider } from './context/ProgressContext.jsx';
-import { SettingsProvider } from './context/SettingsContext.jsx';
+import { SettingsProvider, useSettings } from './context/SettingsContext.jsx';
 import { MusicProvider } from './context/MusicContext.jsx';
 import { ToastProvider } from './components/ToastProvider.jsx';
 import AmbientLayer from './components/AmbientLayer.jsx';
@@ -10,14 +10,19 @@ import BackgroundMusic from './components/BackgroundMusic.jsx';
 import EscapeBack from './components/EscapeBack.jsx';
 import SettingsOverlay from './components/SettingsOverlay.jsx';
 import PageTransition, { noteRouteChange } from './components/PageTransition.jsx';
-import TitleScreen from './screens/TitleScreen.jsx';
-import ChapterSelect from './screens/ChapterSelect.jsx';
-import EpisodeView from './screens/EpisodeView.jsx';
+import WorldShift from './components/WorldShift.jsx';
+import ModeSwitch from './components/ModeSwitch.jsx';
+import Portfolio from './screens/Portfolio.jsx';
 import PlainResume from './screens/PlainResume.jsx';
 import DesignGallery from './screens/DesignGallery.jsx';
 import { loadFloor } from './lib/loadFloor.js';
-// The game surface is split out of the main bundle: a visitor who only reads
-// the resume never downloads the canvas engine or the five scenes.
+import { worldOf } from './lib/world.js';
+// The game is split out of the main bundle: a visitor who only reads the
+// plain site never downloads it.
+const loadTitle = () => import('./screens/TitleScreen.jsx');
+const TitleScreen = lazy(loadTitle);
+const ChapterSelect = lazy(() => import('./screens/ChapterSelect.jsx'));
+const EpisodeView = lazy(() => import('./screens/EpisodeView.jsx'));
 const Floor = lazy(loadFloor);
 const Play = lazy(() => import('./screens/Play.jsx'));
 const CaseFile = lazy(() => import('./screens/CaseFileStory.jsx'));
@@ -28,6 +33,9 @@ const gameFallback = (
     </p>
   </main>
 );
+
+let portfolioScroll = 0;
+const keepPortfolioScroll = (y) => { portfolioScroll = y; };
 
 /**
  * Route-change transition. `TitleScreen`/`ChapterSelect`/`EpisodeView`/
@@ -62,25 +70,46 @@ const gameFallback = (
  * screen's own scroll position so this reset doesn't yank it mid-fade.
  */
 function AnimatedOutlet() {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const element = useOutlet();
+  const { motion: motionEnabled } = useSettings();
+  const instant = useReducedMotion() || !motionEnabled;
+  const world = worldOf(pathname);
+  const [shown, setShown] = useState({ pathname, element, world });
 
-  noteRouteChange(location.pathname);
+  // Going between the plain site and the game keeps the old screen up until
+  // WorldShift has hidden it. Every other move shows the new screen at once.
+  const crossing = shown.world !== world && !instant;
+  const show = () => {
+    if (shown.pathname === '/') keepPortfolioScroll(world === 'plain' ? window.scrollY : 0);
+    setShown({ pathname, element, world });
+  };
+  if (!crossing && shown.pathname !== pathname) show();
+  const screen = crossing ? shown : { pathname, element, world };
 
+  noteRouteChange(screen.pathname);
+
+  // Coming back from a case study returns to the same place on the front page.
   useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
+    window.scrollTo(0, screen.pathname === '/' ? portfolioScroll : 0);
+  }, [screen.pathname]);
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <PageTransition key={location.pathname}>{element}</PageTransition>
-    </AnimatePresence>
+    <>
+      {screen.world === 'plain' ? (
+        <div key={screen.pathname} className="page-in">{screen.element}</div>
+      ) : (
+        <AnimatePresence mode="wait" initial={false}>
+          <PageTransition key={screen.pathname}>{screen.element}</PageTransition>
+        </AnimatePresence>
+      )}
+      <WorldShift crossing={crossing} world={world} ready={crossing && world === 'game' ? loadTitle().catch(() => {}) : null} onCovered={show} />
+    </>
   );
 }
 
 /**
- * Router root — spec section 7 ("Routing: React Router. Routes: /,
- * /chapters, /chapters/:id, /plain") and root CLAUDE.md Phase 4.
+ * Router root. `/` is the plain portfolio, `/game` the title screen.
  * Provider nesting: ProgressProvider -> SettingsProvider -> ToastProvider,
  * wrapping the routed screens. No resume copy lives here — every screen
  * below reads from src/data/episodes.js.
@@ -121,11 +150,13 @@ export default function App() {
               <BackgroundMusic />
               <EscapeBack />
               <SettingsOverlay />
+              <ModeSwitch />
               <Routes>
                 <Route element={<AnimatedOutlet />}>
-                  <Route path="/" element={<TitleScreen />} />
-                  <Route path="/chapters" element={<ChapterSelect />} />
-                  <Route path="/chapters/:id" element={<EpisodeView />} />
+                  <Route path="/" element={<Portfolio />} />
+                  <Route path="/game" element={<Suspense fallback={gameFallback}><TitleScreen /></Suspense>} />
+                  <Route path="/chapters" element={<Suspense fallback={gameFallback}><ChapterSelect /></Suspense>} />
+                  <Route path="/chapters/:id" element={<Suspense fallback={gameFallback}><EpisodeView /></Suspense>} />
                   <Route path="/plain" element={<PlainResume />} />
                   {/* The graphic-design surface. Not in spec section 7's
                       route list; added on direct user request for a link

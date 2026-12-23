@@ -6,10 +6,11 @@ import { dirname, join } from 'node:path'
 import { caseFiles } from './src/data/caseFiles.js'
 
 const SITE = 'https://itsabdullahaamir.github.io/PortfolioWebsite/'
-const HOME = ['index.html', 'Abdullah Aamir · Interactive Resume', 'CS student at FAST-NUCES Islamabad. Read the resume in a minute, or walk in and play it.']
+const HOME = ['index.html', 'Abdullah Aamir', 'Computer science student in Islamabad. Agents, graphs, research and teaching, with the work to show for it.']
 // [file, title, description]. Pages answers 404 for a route with no file, and
 // LinkedIn and WhatsApp show no preview for a 404, so each shared route gets one.
 const PAGES = [
+  ['game.html', 'Abdullah Aamir · The game', 'The same resume as a pixel-art story game you can walk around in.'],
   ['plain.html', 'Abdullah Aamir · Resume', 'The full resume on one page, with a PDF to download.'],
   ['chapters.html', 'Abdullah Aamir · Episodes', 'Education, teaching, leadership, competitions and projects, one room each.'],
   // public/design/ already exists as a folder, so this one has to live inside it.
