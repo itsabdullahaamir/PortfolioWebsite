@@ -56,7 +56,7 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 ## Waiting on the owner
 
 - [ ] **Look at the 23 Dec second-look changes:** the title screen (/), RUN IT (/play/projects), EVENT DAY (/play/leadership), FORTY-EIGHT HOURS (/play/competitions).
-- [ ] **Parwana credits:** what Omamah, Huda and Kiran each did, once they reply.
+- [x] **Approvals:** the owner says everyone approved the case files and design page as they stand (23 Dec). Parwana lists the team without individual parts; add those only if they send them.
 - [ ] **EPFL CVs:** both say he wrote CityMind's A* router. Were they sent?
 - [x] **CHIP page:** he wants it private for now, so it is off the site. To bring it back, revert the commit "Take the CHIP case file off the site".
 - [ ] **New Game room (/floor):** is the dialogue box fixed?
@@ -326,7 +326,7 @@ The owner played round 1. In flight now, workers per item, reviewed here:
       options to the owner before big changes. Ties into Step 6 (layered art,
       Telltale-voice copy, the page strip).
 
-- [ ] **Parwana credits (waiting on the team).** The owner has asked Omamah
+- [x] **Parwana credits (waiting on the team).** Page approved as it stands, 23 Dec. The owner has asked Omamah
       Masood, Huda Ali Murtaza and Kiran Vijay what each of them did. Until
       they answer, `/case/parwana` lists them only as teammates. When they do:
       record it in `profile/competitions.md` first, then `src/data/caseFiles.js`.
