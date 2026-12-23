@@ -825,3 +825,7 @@ Owner: episode pages "Lovely!", THE STACK "Perfect!", so leave both alone. RUN I
 ## 20. CHIP is private
 
 `/case/chip` and its cabinet are gone at the owner's request; older notes that call it live are out of date. See `src/data/CLAUDE.md`.
+
+## 21. Link previews
+
+Share card plus per-route HTML files from `vite.config.js`; see `public/CLAUDE.md`.

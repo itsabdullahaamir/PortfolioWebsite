@@ -145,3 +145,37 @@ sky()
 city('far', 3, '#39365a', '#474069', (50, 92), (16, 30), .12, 5)
 city('mid', 11, '#1c2036', '#272c47', (34, 76), (22, 40), .2, 6)
 near()
+
+
+def share_card():
+    """public/share-card.png, the 1200x630 picture LinkedIn and WhatsApp show."""
+    from io import BytesIO
+    from fontTools.ttLib import TTFont
+    from PIL import ImageFont
+
+    def font(name, size):  # PIL cannot read woff2
+        ttf = TTFont(ROOT / 'src/assets/fonts' / name)
+        ttf.flavor = None
+        out = BytesIO(); ttf.save(out); out.seek(0)
+        return ImageFont.truetype(out, size)
+
+    im = Image.new('RGBA', (W, H))
+    for name in ('sky', 'far', 'mid', 'near'):
+        im.alpha_composite(Image.open(OUT / f'{name}.webp').convert('RGBA'))
+    him = Image.open(ROOT / 'public/sprites/player.png').convert('RGBA').crop((0, 0, 16, 16))
+    im.alpha_composite(him, (281, 70))
+    im = im.crop((40, 8, 340, 166)).resize((1200, 632), Image.NEAREST).crop((0, 0, 1200, 630))
+    shade = Image.new('L', (1200, 1))
+    shade.putdata([max(0, int(190 * (1 - x / 860))) for x in range(1200)])
+    im.paste(Image.new('RGBA', im.size, '#141210'), (0, 0), shade.resize(im.size))
+    d = ImageDraw.Draw(im)
+    slab = font('alfa-slab-one-latin-400.woff2', 104)
+    for i, line in enumerate(('ABDULLAH', 'AAMIR')):
+        d.text((69, 215 + i * 112), line, font=slab, fill='#141210')
+        d.text((64, 210 + i * 112), line, font=slab, fill='#efe7d8')
+    d.rectangle((66, 466, 146, 473), fill='#c4321e')
+    d.text((64, 496), 'A resume you can play', font=font('inter-latin-var.woff2', 42), fill='#efe7d8')
+    im.convert('RGB').save(ROOT / 'public/share-card.png', optimize=True)
+
+
+share_card()

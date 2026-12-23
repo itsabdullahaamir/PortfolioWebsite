@@ -71,3 +71,7 @@ Generated from `/plain` by `npm run resume:pdf` (`scripts/make-resume-pdf.mjs`, 
 ## 23 Dec: `title/`
 
 Four 340x180 WebP layers (about 4 KB in all) for the opening screen, drawn by `scripts/make-title-art.py`. Original art, no licence needed.
+
+## Link previews
+
+`share-card.png` (1200x630) is drawn by `scripts/make-title-art.py`. `vite.config.js` writes the preview tags and a real HTML file for each shared route (home, `/plain`, `/chapters`, `/design`, every case file), because GitHub Pages answers 404 for a client-only route and link scrapers give up on a 404. Other routes still go through `404.html`. A new shareable route needs a line in `PAGES`.
