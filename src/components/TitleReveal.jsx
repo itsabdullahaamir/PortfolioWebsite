@@ -9,12 +9,7 @@ import TitleBackdrop from './TitleBackdrop.jsx';
  * not the logotype), a dark gradient under the text for contrast, no
  * card or box behind it.
  *
- * No painted art exists yet (src/assets/title-art/ is empty, see
- * src/assets/CLAUDE.md), so the backdrop is `TitleBackdrop.jsx`, a
- * code-only layered-silhouette placeholder shared with MainMenu.jsx (see
- * that file's doc comment for why a flat gradient wasn't acceptable per
- * spec 4.1). Swapping in the real painted scene later means retiring
- * TitleBackdrop and pointing TITLE_ART_URL below at the asset.
+ * The backdrop is `TitleBackdrop.jsx`, shared with MainMenu.jsx.
  *
  * The distressed/torn-edge letterform filter (SVG feTurbulence +
  * feDisplacementMap, applied as a CSS `filter: url(#...)` on the name
@@ -27,8 +22,6 @@ import TitleBackdrop from './TitleBackdrop.jsx';
  * Auto-skipped instantly under prefers-reduced-motion.
  */
 
-// import titleArt from '../assets/title-art/scene.webp'; // set this when real art lands
-const TITLE_ART_URL = null;
 const HOLD_MS = 1800; // 1.5-2s hold per spec 4.1 beat 2
 
 export default function TitleReveal({ onDone, reducedMotion }) {
@@ -52,12 +45,9 @@ export default function TitleReveal({ onDone, reducedMotion }) {
       type="button"
       onClick={onDone}
       aria-label="Skip title reveal"
-      className={`fixed inset-0 z-40 flex flex-col items-center justify-end gap-2 overflow-hidden pb-20 text-center sm:pb-28 ${
-        TITLE_ART_URL ? 'bg-cover bg-center' : ''
-      }`}
-      style={TITLE_ART_URL ? { backgroundImage: `url(${TITLE_ART_URL})` } : undefined}
+      className="fixed inset-0 z-40 flex flex-col items-center justify-end gap-2 overflow-hidden pb-20 text-center sm:pb-28"
     >
-      {!TITLE_ART_URL ? <TitleBackdrop reducedMotion={reducedMotion} /> : null}
+      <TitleBackdrop reducedMotion={reducedMotion} />
 
       {/* Dark gradient under the text for contrast, per spec 3.4. */}
       <span

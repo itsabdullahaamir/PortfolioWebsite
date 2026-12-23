@@ -454,30 +454,3 @@ export function drawStreet(g, ctx, worldX, groundY, dawn) {
   }
 }
 
-/** Collectible commits, joined like a git history. */
-export function drawCommits(g, ctx, commits, left) {
-  const { W, palette } = ctx;
-  for (let i = 0; i < commits.length; i += 1) {
-    const c = commits[i];
-    const x = Math.round(c.x - left);
-    if (x < -90) continue;
-    if (x > W + 90) break;
-    const y = Math.round(c.y);
-    const before = commits[i - 1];
-    if (c.linked && !c.collected && before && !before.collected) {
-      g.fillStyle = rgba(palette.paper, 0.35);
-      const dx = c.x - before.x;
-      for (let s = 12; s < dx - 8; s += 8) {
-        g.fillRect(Math.round(x - dx + s), Math.round(before.y + (c.y - before.y) * (s / dx)) - 1, 4, 3);
-      }
-    }
-    if (c.collected) continue;
-    g.fillStyle = palette.bone;
-    g.fillRect(x - 4, y - 8, 8, 16);
-    g.fillRect(x - 8, y - 4, 16, 8);
-    g.fillStyle = palette.ink;
-    g.fillRect(x - 4, y - 4, 8, 8);
-    g.fillStyle = palette.paper;
-    g.fillRect(x - 2, y - 2, 4, 4);
-  }
-}

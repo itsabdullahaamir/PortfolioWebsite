@@ -16,7 +16,7 @@ const PLAYER_SPEED = 168;
 const VOLUNTEER_SPEED = 92;
 const PLAYER_FIX_TIME = 0.95;
 const VOLUNTEER_FIX_TIME = 1.35;
-const REPAIR_RANGE = 38;
+const REPAIR_RANGE = 84;
 const ACTOR_RADIUS = 6;
 const INCIDENT_LIFE = 8.6;
 const SCRIPTED_TIME = DAY * 0.48;
@@ -255,12 +255,21 @@ export function createEventDay(config) {
     return best;
   }
 
+  /** Distance to the problem itself: its booth, its bubble or the spot in front. */
+  function distanceTo(incident) {
+    const { stand, bubble, object } = STATIONS[incident.station];
+    const booth = Math.hypot(
+      Math.max(object.x - player.x, 0, player.x - object.x - object.w),
+      Math.max(object.y - player.y, 0, player.y - object.y - object.h),
+    );
+    return Math.min(booth, Math.hypot(player.x - stand.x, player.y - stand.y), Math.hypot(player.x - bubble.x, player.y - bubble.y));
+  }
+
   function nearestIncidentForPlayer() {
     let nearest = null;
     let distance = REPAIR_RANGE;
     for (const incident of incidents) {
-      const station = STATIONS[incident.station];
-      const nextDistance = Math.hypot(player.x - station.stand.x, player.y - station.stand.y);
+      const nextDistance = distanceTo(incident);
       if (nextDistance <= distance) {
         nearest = incident;
         distance = nextDistance;
@@ -453,12 +462,12 @@ export function createEventDay(config) {
       drawFixBar(g, ctx, player.x, player.y - 66, repairProgress / PLAYER_FIX_TIME, 104, 'FIXING');
     } else if (nearestIncidentForPlayer()) {
       const bob = ctx.reducedMotion ? 0 : Math.round(Math.sin(ctx.time * 6) * 2);
-      const left = Math.round(clamp(player.x - 66, 28, 800));
+      const left = Math.round(clamp(player.x - 70, 28, 792));
       g.fillStyle = ctx.palette.ink;
-      g.fillRect(left - 2, player.y - 68 + bob, 136, 24);
+      g.fillRect(left - 2, player.y - 68 + bob, 144, 24);
       g.fillStyle = ctx.palette.bone;
-      g.fillRect(left, player.y - 66 + bob, 132, 20);
-      text(g, 'HOLD SPACE TO FIX', left + 66, player.y - 55 + bob, {
+      g.fillRect(left, player.y - 66 + bob, 140, 20);
+      text(g, 'PRESS SPACE TO FIX', left + 70, player.y - 55 + bob, {
         size: 12, face: DISPLAY, color: ctx.palette.ink, align: 'center', baseline: 'middle',
       });
     }
@@ -664,6 +673,37 @@ export function createEventDay(config) {
     g.stroke();
   }
 
+  /** Brackets around the thing that is broken, so it is clear where to go. */
+  function drawTarget(g, ctx, incident) {
+    const { object } = STATIONS[incident.station];
+    const near = nearestIncidentForPlayer() === incident;
+    const pad = 12 + (ctx.reducedMotion || near ? 0 : Math.round(Math.sin(ctx.time * 6) * 3));
+    const left = object.x - pad;
+    const top = object.y - pad;
+    const right = object.x + object.w + pad;
+    const bottom = object.y + object.h + pad;
+    g.fillStyle = near ? ctx.palette.bone : ctx.palette.signal;
+    for (const [x, dx] of [[left, 0], [right, -1]]) {
+      for (const [y, dy] of [[top, 0], [bottom, -1]]) {
+        g.fillRect(x + dx * 22, y + dy * 6, 22, 6);
+        g.fillRect(x + dx * 6, y + dy * 22, 6, 22);
+      }
+    }
+  }
+
+  /** The two rules, on screen until they have been used twice. */
+  function drawLesson(g, ctx) {
+    if (day > 1 || saves >= 2 || !incidents.length) return;
+    const { palette } = ctx;
+    const near = nearestIncidentForPlayer();
+    const line = near ? '2. PRESS SPACE, THEN STAY CLOSE' : '1. WALK UP TO A FLASHING PROBLEM';
+    g.fillStyle = palette.ink;
+    g.fillRect(296, 494, 368, 34);
+    g.fillStyle = palette.bone;
+    g.fillRect(299, 497, 362, 28);
+    text(g, line, 480, 512, { size: 15, face: DISPLAY, color: palette.ink, align: 'center', baseline: 'middle' });
+  }
+
   function drawIncident(g, ctx, incident) {
     const station = STATIONS[incident.station];
     const { x, y } = station.bubble;
@@ -733,7 +773,7 @@ export function createEventDay(config) {
     g.fillRect(x + 2, y + 2, Math.round((width - 4) * mood / 100), height - 4);
     g.fillStyle = rgba(ctx.palette.ink, 0.65);
     for (let i = 1; i < 10; i += 1) g.fillRect(x + (width / 10) * i, y, 2, height);
-    text(g, `WALK TO A PROBLEM, HOLD SPACE  ·  V SENDS A VOLUNTEER  ·  ${saves} SAVED`, 286, 47, {
+    text(g, `SPACE FIXES WHAT IS NEAR YOU  ·  V SENDS A VOLUNTEER  ·  ${saves} SAVED`, 286, 47, {
       size: 13, face: BODY, color: ctx.palette.paper, baseline: 'middle',
     });
   }
@@ -879,7 +919,6 @@ export function createEventDay(config) {
 
       const pointer = ctx.input.pointer;
       if (pointer.pressed) requestPointerWalk(pointer, ctx);
-      if (!pointer.down) pointerIncidentId = -1;
 
       const input = ctx.input;
       const ax = input.axisX();
@@ -940,11 +979,16 @@ export function createEventDay(config) {
       }
 
       let repairTarget = null;
-      if (pointer.down && pointerIncidentId >= 0) repairTarget = currentIncident(pointerIncidentId);
-      else if (!pointer.down && input.held('action')) repairTarget = nearestIncidentForPlayer();
+      // One press starts the job; it runs on its own while you stay close.
+      const near = nearestIncidentForPlayer();
+      if (!pointer.down && (input.pressed('action') || input.held('action'))) {
+        if (near) pointerIncidentId = near.id;
+        else if (input.pressed('action') && incidents.length) makePop(player.x, player.y - 46, 'GET CLOSER', 'bone', 0.9);
+      }
+      if (pointerIncidentId >= 0) repairTarget = currentIncident(pointerIncidentId);
       if (
         repairTarget
-        && Math.hypot(player.x - STATIONS[repairTarget.station].stand.x, player.y - STATIONS[repairTarget.station].stand.y) <= REPAIR_RANGE
+        && distanceTo(repairTarget) <= REPAIR_RANGE
       ) {
         if (repairId !== repairTarget.id) {
           repairId = repairTarget.id;
@@ -992,10 +1036,12 @@ export function createEventDay(config) {
       }
 
       drawVolunteers(g, ctx);
+      for (const incident of incidents) drawTarget(g, ctx, incident);
       drawPlayer(g, ctx);
       for (const incident of incidents) drawIncident(g, ctx, incident);
       drawRepair(g, ctx);
       drawPops(g, ctx);
+      drawLesson(g, ctx);
       drawHud(g, ctx);
 
       if (networkFlash > 0 && !ctx.reducedMotion) {

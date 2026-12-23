@@ -40,8 +40,6 @@ import { loadFloor } from '../lib/loadFloor.js';
  * and Display tabs).
  */
 
-// import titleArt from '../assets/title-art/scene.webp'; // same backdrop as TitleReveal
-const TITLE_ART_URL = null;
 const VERSION = 'v1.0';
 
 export default function MainMenu({ reducedMotion }) {
@@ -159,13 +157,12 @@ export default function MainMenu({ reducedMotion }) {
 
   return (
     <div
-      className={`fixed inset-0 z-40 overflow-hidden ${TITLE_ART_URL ? 'bg-cover bg-center' : ''}`}
-      style={TITLE_ART_URL ? { backgroundImage: `url(${TITLE_ART_URL})` } : undefined}
+      className="fixed inset-0 z-40 overflow-hidden"
     >
-      {!TITLE_ART_URL ? <TitleBackdrop reducedMotion={reducedMotion} interactive /> : null}
+      <TitleBackdrop reducedMotion={reducedMotion} interactive />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-transparent"
       />
       {/* Left-edge scrim. The backdrop's skyline now rises to ~70% of the
           frame, so the menu text sits over lit windows and rooftops

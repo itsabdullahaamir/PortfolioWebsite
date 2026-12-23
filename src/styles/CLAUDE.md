@@ -52,3 +52,7 @@ the same change.
 ## Step 2 (20 Dec): material textures
 
 `textures.css` gained `.material-paper`, `.material-wood`, `.material-chalk`, `.material-tape` and `.material-blueprint`: an inline-SVG noise or line pattern over a token background, each under 600 bytes, each also setting a readable text `color`. Used by the game shell's cards (`../components/game/`).
+
+## 23 Dec
+
+`motion.css` lost `solo-glow`, `fog-drift` and `window-flicker` with the old title scene.

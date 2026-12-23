@@ -140,8 +140,8 @@ export const games = [
     title: 'EVENT DAY',
     verb: 'Coordination',
     brief: 'Things go wrong all over the venue. Get there and fix them, or send a volunteer.',
-    howTo: 'Walk to a problem and hold Space until the bar over your head fills. Press V to send the nearest free volunteer to the most urgent job. Anything left too long blows up.',
-    controls: { pointer: 'Tap to walk, hold an incident to fix it, tap a volunteer then an incident', key: 'Arrows to move, hold Space to fix, V to send help' },
+    howTo: 'Walk up to a flashing problem and press Space once. Stay close until the bar over your head fills. Press V to send the nearest free volunteer to the most urgent job. Anything left too long blows up.',
+    controls: { pointer: 'Tap a problem to go and fix it, or tap a volunteer then a problem to send them', key: 'Arrows to move, Space to fix, V to send help' },
     goal: 'Keep the crowd with you until 21:00 to finish the CV. After that, every day is busier than the last.',
     why: 'Every incident is the kind of thing that went wrong on a real event day, and the volunteers are the panel he briefed. You cannot be everywhere, so the job is deciding where to be and who to send.',
     ranks: [
@@ -200,9 +200,9 @@ export const games = [
     title: 'RUN IT',
     verb: 'Programming',
     brief: 'Snap STEP, HOP and REPEAT blocks into a script, then run it through the city.',
-    howTo: 'STEP walks one tile. HOP jumps over the next one, so use it wherever the road says HOP IT. The dotted line shows where your blocks land. Get it to the flag, then press RUN.',
+    howTo: 'STEP walks one tile. HOP jumps over one and lands on the tile after it. Never land on a hole or a wall. Build a script that reaches the flag, then press RUN. The first course shows you how, then you are on your own.',
     controls: { pointer: 'Drag blocks into the script, drag out to delete, tap RUN', key: 'Up/Down to move, 1 2 3 to add blocks, Backspace to delete, Enter to run' },
-    goal: 'Reach the flag on eight courses to finish the CV. After that the courses keep coming, without the dotted line.',
+    goal: 'Reach the flag on eight courses to finish the CV. After that the courses keep coming.',
     why: 'Every level is a project: you write it, it breaks somewhere specific, you fix the one line that was wrong and run it again. That loop is what building these actually was.',
     ranks: [
       { min: 1, label: 'Clean run' },

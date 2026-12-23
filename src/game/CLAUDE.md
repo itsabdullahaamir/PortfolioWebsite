@@ -176,3 +176,14 @@ All drawing except the HUD and score popups moved from `fortyEight.js` to `scene
 - **Floor:** a standing design board at (328, 124); every object talks; the mouse runs, stops near you and flees after talking.
 - `FRAMES.player` is now the owner's sprite (`hero` sheet, `player.png`) in every game.
 - `verify:scenes` drives each mode for 180s because RUN IT lasts longer.
+
+## 23 Dec, second look: supersedes the RUN IT, EVENT DAY and FORTY-EIGHT HOURS lines just above
+
+- **RUN IT:** the owner said the guide "shows the solution". Course 1 is the lesson: it has one hole, starts with a single STEP, and shows the dotted guide, the HOP IT sign and coaching. From course 2 there is no guide, no sign and no advice before a run; the banner states the goal and the rule, and a failed run says only what happened. Do not bring the hints back.
+- **EVENT DAY:** `distanceTo()` measures to the booth, the bubble or the spot in front, and 84px is close enough. One press starts the job and it finishes while you stay near. Brackets mark what is broken and a two-step banner stays until two saves. Pressing too far away says GET CLOSER.
+- **FORTY-EIGHT HOURS:** the commit path and its score are gone. The short dots in the finale, between the two towers, stay.
+- `verify:scenes` checks that every RUN IT course can be solved and that one press fixes a problem in EVENT DAY.
+
+## 23 Dec: the floor on a phone
+
+`engine.js` lets a scene return its own virtual size from an optional `view(cssW, cssH)`; without one it stays 960x540. Only `overworld.js` has it: below a 1.2 aspect ratio the floor is 480 wide and as tall as its slot, and the camera follows the player. `dialogueBox(ctx, atTop)` is still the one source of dialogue geometry. `verify:floor` drives the phone size too. Written by Claude: Copilot was out of quota and Kilo stalled.

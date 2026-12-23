@@ -115,7 +115,10 @@ export function tracePath(level, compiled) {
 export function buildLevel(number) {
   const length = Math.min(4 + number, MAX_CELLS);
   const cells = new Array(length + 1).fill(0);
-  if (number === 1) return { cells, length };
+  if (number === 1) {
+    cells[2] = 1; // the lesson: walk up to the hole, then HOP it
+    return { cells, length };
+  }
 
   const obstacleCount = Math.min(number - 1, 4);
   let seed = (0x4d595df4 ^ (number * 0x9e3779b9)) >>> 0;
@@ -446,7 +449,7 @@ function drawWall(g, x, y, palette, scale) {
   g.stroke();
 }
 
-function drawRouteCell(g, x, y, index, level, palette, time, hopped) {
+function drawRouteCell(g, x, y, index, level, palette, time, unsigned) {
   const cx = x + 66 * ISO_SCALE;
   const cy = y + 34 * ISO_SCALE;
   const kind = level.cells[index];
@@ -478,7 +481,7 @@ function drawRouteCell(g, x, y, index, level, palette, time, hopped) {
   text(g, String(index), kind === 2 ? cx : cx - 15, kind === 2 ? cy - 13 : cy + 5, {
     size: 14, face: DISPLAY, align: 'center', color: kind === 1 ? alpha(palette.bone, 0.75) : palette.ink,
   });
-  if (kind && !hopped) {
+  if (kind && !unsigned) {
     const lift = Math.sin(time * 4 + index) * 2;
     const tagY = cy - (kind === 2 ? 53 : 31) + lift;
     g.fillStyle = palette.signal;
@@ -562,7 +565,7 @@ function drawCity(g, ctx, { level, cameraCell, tiles, colors, trace }) {
     const x = COURSE_X + (i - cameraCell) * ISO_X;
     const y = COURSE_Y + (i - cameraCell) * -ISO_Y;
     drawRouteCell(g, x, y, i, level, palette, ctx.reducedMotion ? 0 : ctx.time,
-      trace?.hops.some((hop) => !hop.problem && hop.op === HOP && hop.from === i - 1));
+      !trace || trace.hops.some((hop) => !hop.problem && hop.op === HOP && hop.from === i - 1));
   }
 
   const goalX = COURSE_X + (level.length - cameraCell) * ISO_X;
@@ -892,20 +895,23 @@ function drawDragPreview(g, ctx, drag, program, colors) {
   g.restore();
 }
 
-function explain(source, { to, problem }) {
+/** What went wrong. Only course 1 also says how to fix it. */
+function explain(source, { to, problem }, teach) {
   if (problem === 'past') return `Block ${source + 1} goes past the flag`;
-  return `Block ${source + 1} hits the ${problem === 'gap' ? 'hole' : 'wall'} on tile ${to}. Get to tile ${to - 1}, then HOP`;
+  const what = problem === 'gap' ? 'falls in the hole' : 'hits the wall';
+  return `Block ${source + 1} ${what} on tile ${to}${teach ? '. Use a HOP there' : ''}`;
 }
 
 function statusLine({ phase, level, speedMode, waitingStep, trace, failure }) {
   if (phase === 'fail' || phase === 'falling' || phase === 'bumping') return failure;
   if (phase === 'clear') return `Solved in ${level.executed}. Plus ${level.levelScore}`;
   if (phase === 'running') return speedMode === 'step' && waitingStep ? 'Press Space for the next block' : 'Running';
-  if (!trace) return failure || 'No guide now. Read the road, then run it';
+  if (!trace) return failure || `Reach the flag on ${level.length}. Never land on a hole or wall`;
   const last = trace.hops[trace.hops.length - 1];
-  if (trace.problem) return explain(last.source, last);
+  if (trace.problem) return explain(last.source, last, true);
   if (trace.end === level.length) return 'This reaches the flag. Press RUN';
-  return `This stops at tile ${trace.end}. The flag is on ${level.length}`;
+  if (level.cells[trace.end + 1]) return `Tile ${trace.end + 1} is a hole. Add a HOP to jump over it`;
+  return `You are at tile ${trace.end}. Add blocks to reach the flag on ${level.length}`;
 }
 
 function drawStatus(g, ctx, state) {
@@ -985,9 +991,7 @@ export function createRunIt(config) {
     level = levelAt(index);
     levelIndex = index;
     cityTiles = makeCityTiles(level);
-    program = index === 0
-      ? new Array(level.length).fill(null).map(() => makeBlock(STEP))
-      : [makeBlock(STEP)];
+    program = [makeBlock(STEP)];
     cursor = program.length;
     pc = 0;
     runProgram = [];
@@ -1109,7 +1113,7 @@ export function createRunIt(config) {
     const bump = target <= level.length && level.cells[target] === 2;
     failedSlot = slot;
     const last = tracePath(level, runProgram).hops.at(-1);
-    failure = last?.problem ? explain(slot, last) : `The script ran out on tile ${runnerPos}`;
+    failure = last?.problem ? explain(slot, last, levelIndex === 0) : `The script ran out on tile ${runnerPos}`;
     phase = bump ? 'bumping' : 'falling';
     holdClock = 0;
     motion = {
@@ -1433,7 +1437,8 @@ export function createRunIt(config) {
       if (!colors || !level) return;
 
       preparePatterns(g, colors);
-      const trace = levelIndex < total ? tracePath(level, compileProgram(program)) : null;
+      // The guide is the lesson on course 1. After that the player works it out.
+      const trace = levelIndex === 0 ? tracePath(level, compileProgram(program)) : null;
       drawCity(g, ctx, { level, cameraCell, tiles: cityTiles, colors, trace });
       if (colors.textureCanvases.vignette && g.drawImage) {
         g.drawImage(colors.textureCanvases.vignette, 0, 0, W, H);

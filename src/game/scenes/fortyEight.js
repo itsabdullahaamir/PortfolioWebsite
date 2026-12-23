@@ -16,7 +16,6 @@ import {
   drawBug,
   drawClouds,
   drawCoffee,
-  drawCommits,
   drawObstacle,
   drawPlayer,
   drawSigns,
@@ -182,8 +181,6 @@ const BUG_HALF_H = 7;
 /* -- Scoring & Near-Miss -------------------------------------------- */
 const SCORE_PER_HOUR = 25;
 const SCORE_COFFEE = 150;
-const SCORE_COMMIT = 10;
-const COMMIT_HIT_R = 22;
 const NEAR_MISS_PX = 24;
 const NEAR_MISS_SCORE = 60;
 const NEAR_MISS_BUG_SCORE = 80;
@@ -286,33 +283,16 @@ function buildCourse(H, endHour, beatHourSet, dailySeed, from = 3, to = Math.rou
   const obstacles = [];
   const coffees = [];
   const bugs = [];
-  const commits = [];
 
   let center = groundY * 0.5;
-  let previous = center;
-  // A trail of commits marks a clean line from one gap to the next.
-  const trailTo = (hour, bend) => {
-    for (let i = 0; i < 5; i += 1) {
-      const t = (i + 0.5) / 5;
-      commits.push({
-        x: (hour - 1 + t) * HOUR_PX,
-        y: lerp(previous, center, smooth(t)) + Math.sin(t * Math.PI) * bend,
-        linked: i > 0,
-        collected: false,
-      });
-    }
-    previous = center;
-  };
   const first = from;
   const last = Math.max(first, to);
-  if (!hard) for (let hour = 1; hour < first; hour += 1) trailTo(hour, hour % 2 ? -60 : 60);
   let nextCupHour = first + 3 + Math.floor(cupRand() * 2);
 
   for (let hour = first; hour <= last; hour += 1) {
     const tRaw = hard ? 1 : clamp((hour - first) / Math.max(1, last - first), 0, 1);
 
     if (beatHourSet.has(hour)) {
-      trailTo(hour, hour % 4 ? 70 : -70);
       // Beat hours stay clear of buildings; occasionally reward a beat
       // hour with a coffee cup floating in open sky.
       if (hour >= nextCupHour && hour <= last - 2) {
@@ -335,7 +315,6 @@ function buildCourse(H, endHour, beatHourSet, dailySeed, from = 3, to = Math.rou
     const wanted = lerp(minY, maxY, rand());
     center = clamp(clamp(wanted, center - step, center + step), minY, maxY);
 
-    trailTo(hour, 0);
     const gapTop = center - gap / 2;
     const gapBottom = center + gap / 2;
 
@@ -423,7 +402,7 @@ function buildCourse(H, endHour, beatHourSet, dailySeed, from = 3, to = Math.rou
     }
   }
 
-  return { obstacles, coffees, bugs, commits };
+  return { obstacles, coffees, bugs };
 }
 
 /** One parallax band of distant rooftops, tiled by `span`. */
@@ -456,8 +435,6 @@ export function createFortyEight(config) {
   let obstacles = [];
   let coffees = [];
   let bugs = [];
-  let commits = [];
-  let commitCount = 0;
   let courseEnd = 0;
   let completed = false;
   let far = null;
@@ -504,9 +481,9 @@ export function createFortyEight(config) {
   const currentScore = () =>
     Math.max(
       0,
-      Math.floor(maxHourReached * SCORE_PER_HOUR + coffeeCount * SCORE_COFFEE + nearMissPoints + commitCount * SCORE_COMMIT),
+      Math.floor(maxHourReached * SCORE_PER_HOUR + coffeeCount * SCORE_COFFEE + nearMissPoints),
     );
-  const runStat = () => `${commitCount} commits, ${coffeeCount} coffees, ${completed ? `${Math.max(0, Math.floor(maxHourReached - endHour))} hours of overtime` : `hour ${Math.floor(maxHourReached)}`}`;
+  const runStat = () => `${coffeeCount} coffees, ${completed ? `${Math.max(0, Math.floor(maxHourReached - endHour))} hours of overtime` : `hour ${Math.floor(maxHourReached)}`}`;
 
   /** Overtime has no end: lay another day of course ahead and drop what is behind. */
   function extendCourse(H) {
@@ -517,7 +494,6 @@ export function createFortyEight(config) {
     obstacles = obstacles.filter(ahead).concat(next.obstacles);
     coffees = coffees.filter(ahead).concat(next.coffees);
     bugs = bugs.filter(ahead).concat(next.bugs);
-    commits = commits.filter(ahead).concat(next.commits);
   }
 
   function spawnPopup(x, y, label, duration = 0.75) {
@@ -602,8 +578,6 @@ export function createFortyEight(config) {
       obstacles = course.obstacles;
       coffees = course.coffees;
       bugs = course.bugs;
-      commits = course.commits;
-      commitCount = 0;
       completed = false;
       courseEnd = Math.ceil(endHour + FIRST_PLACE_LEAD) + 1;
 
@@ -755,19 +729,6 @@ export function createFortyEight(config) {
         if (invuln <= 0) stumble(ctx, PLAYER_X, groundY - 4);
         vy = -280;
         if (finished) return;
-      }
-
-      for (let i = 0; i < commits.length; i += 1) {
-        const c = commits[i];
-        if (c.collected) continue;
-        const dx = c.x - worldX;
-        if (dx < -COMMIT_HIT_R) continue;
-        if (dx > COMMIT_HIT_R) break;
-        if (Math.abs(c.y - playerY) > COMMIT_HIT_R) continue;
-        c.collected = true;
-        commitCount += 1;
-        ctx.sound('tick');
-        ctx.burst?.({ x: PLAYER_X, y: c.y, count: 4, color: 'bone', speed: 90, spread: Math.PI * 2, life: 0.3, gravity: 120, size: 2 });
       }
 
       // Coffee pickups.
@@ -961,8 +922,6 @@ export function createFortyEight(config) {
       g.fillRect(0, groundY, W, H - groundY);
       g.fillStyle = rgba(palette.bone, 0.13);
       g.fillRect(0, groundY, W, 2);
-
-      drawCommits(g, ctx, commits, worldX - PLAYER_X);
 
       // Coffee pickups.
       for (let i = 0; i < coffees.length; i += 1) {

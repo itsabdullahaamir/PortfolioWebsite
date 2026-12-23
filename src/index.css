@@ -184,8 +184,7 @@ html.motion-off *::after {
 
   `html.route-moving` is what makes that promotion actually pay off.
   Promoting a layer only helps while its contents hold still; several
-  animations inside the scene (window-flicker and solo-glow animate SVG
-  opacity, fog-drift animates an SVG transform, and the film grain
+  animations inside the scene (such as the film grain, which
   animates background-position across the whole viewport) repaint
   continuously, and any repaint inside a promoted layer forces it to
   re-rasterize — which would put the per-frame cost straight back. So

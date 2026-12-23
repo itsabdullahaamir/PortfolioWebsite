@@ -67,3 +67,7 @@ Generated from `/plain` by `npm run resume:pdf` (`scripts/make-resume-pdf.mjs`, 
 ## 23 Dec
 
 `Abdullah-Aamir-Resume-Short.pdf` (one page) joins the full PDF; `npm run resume:pdf` writes both. `explorer/` is deleted.
+
+## 23 Dec: `title/`
+
+Four 340x180 WebP layers (about 4 KB in all) for the opening screen, drawn by `scripts/make-title-art.py`. Original art, no licence needed.

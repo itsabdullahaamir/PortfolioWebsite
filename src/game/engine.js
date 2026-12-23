@@ -36,7 +36,8 @@
  *   }
  *
  * -- Scene context ---------------------------------------------------
- *   ctx.W, ctx.H          960, 540 -- always. Use these, not literals.
+ *   ctx.W, ctx.H          960, 540, unless the scene has a view(cssW, cssH)
+ *                         returning its own { W, H } (only the floor does).
  *   ctx.time              seconds since this scene's init
  *   ctx.frame             integer frames since init
  *   ctx.input             see createInput() below
@@ -376,9 +377,12 @@ export function createGame(canvas, options = {}) {
     canvas.height = Math.round(cssH * dpr);
     // "contain" fit: the whole virtual box is always visible, never
     // cropped, so no scene can hide a control off-screen on some device.
-    scale = Math.min(cssW / VW, cssH / VH);
-    offsetX = (cssW - VW * scale) / 2;
-    offsetY = (cssH - VH * scale) / 2;
+    const { W, H } = scene?.view?.(cssW, cssH) ?? { W: VW, H: VH };
+    ctx.W = W;
+    ctx.H = H;
+    scale = Math.min(cssW / W, cssH / H);
+    offsetX = (cssW - W * scale) / 2;
+    offsetY = (cssH - H * scale) / 2;
     ctx.dpr = dpr;
     ctx.cssW = cssW;
     ctx.cssH = cssH;
@@ -396,7 +400,7 @@ export function createGame(canvas, options = {}) {
     g.translate(offsetX, offsetY);
     g.scale(scale, scale);
     g.beginPath();
-    g.rect(0, 0, VW, VH);
+    g.rect(0, 0, ctx.W, ctx.H);
     g.clip();
     feel.reducedMotion = Boolean(ctx.reducedMotion);
     const shakeOff = feel.offset();
@@ -450,6 +454,7 @@ export function createGame(canvas, options = {}) {
       feel.reducedMotion = Boolean(ctx.reducedMotion);
       feel.reset();
       accumulator = 0;
+      resize(); // the new scene may want another view
       scene?.init?.(ctx);
       render();
     },

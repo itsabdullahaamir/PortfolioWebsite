@@ -273,16 +273,37 @@ for (const game of games) {
   const press = (code) => { onKey({ code, preventDefault() {} }); scene.update(STEP, ctx); };
   scene.init(ctx);
   for (let course = 1; course <= beats.length + 1; course += 1) {
-    if (course > 1) {
-      press('Backspace');
-      for (const op of shortestProgram(buildLevel(course))) press(op ? 'Digit2' : 'Digit1');
-    }
+    press('Backspace');
+    for (const op of shortestProgram(buildLevel(course))) press(op ? 'Digit2' : 'Digit1');
     press('Enter');
     for (let i = 0; i < 60 * 8; i += 1) scene.update(STEP, ctx);
   }
   scene.dispose(ctx);
   check('RUN IT: solving every course completes the CV once and keeps going',
     events.filter((e) => e === 'reveal').length === beats.length && events.filter((e) => e === 'complete').length === 1 && !events.includes('done'), events.join(' '));
+}
+
+// EVENT DAY: walk near the first problem, press once, let go. It must get fixed.
+{
+  const { beats, kind } = games.find((g) => g.kind === 'eventDay');
+  const sounds = [];
+  const down = new Set();
+  const input = { ...makeInput(), held: (a) => down.has(a), pressed: () => false, axisX: () => 0, axisY: () => 0, pointer: { x: 0, y: 0, down: false, pressed: false } };
+  const ctx = { W: 960, H: 540, time: 0, frame: 0, input, palette: PALETTE, reducedMotion: false, state: {}, sound: (name) => sounds.push(name), emit: () => {} };
+  const scene = createScene(kind, { beats });
+  const run = (seconds) => { for (let i = 0; i < 60 * seconds; i += 1) scene.update(STEP, ctx); };
+  const walk = (x, y, seconds) => { input.axisX = () => x; input.axisY = () => y; run(seconds); input.axisX = () => 0; input.axisY = () => 0; };
+  scene.init(ctx);
+  walk(-1, 0, 1.7); // to the clear lane on the left
+  walk(0, -1, 1.7); // up it, stopping short of the queue
+  run(0.5);
+  const before = sounds.filter((s) => s === 'pickup').length;
+  input.pressed = (a) => a === 'action';
+  scene.update(STEP, ctx);
+  input.pressed = () => false;
+  run(1.5);
+  scene.dispose(ctx);
+  check('EVENT DAY: one press near a problem fixes it', before === 0 && sounds.includes('pickup'), sounds.join(' '));
 }
 
 console.log(`${failures === 0 ? 'ALL PASSED' : `${failures} FAILURE(S)`}`);

@@ -96,3 +96,7 @@ OpenCode wrote the first version; Claude fixed the layout, panel count and timer
 - **`game/CompletePrompt.jsx`**: "CV complete, end or keep playing". It leaves after 9s and no answer means keep playing. Hovering or focusing it holds it open.
 - **`MemoryToast.jsx`** is a solid ink panel with a blurred ink shadow for the soft edge. The old SVG mask resolved to zero size, so the toast had no background at all.
 - Deleted: `Panel`, `RevealPanel`, `EpisodeArt`, `LayeredArt`.
+
+## 23 Dec: `TitleBackdrop.jsx` is pixel art, supersedes every earlier note about it
+
+Four layers from `public/title/` in one SVG (`xMaxYMax slice`, so all layers crop alike and the lit window keeps its click target), with sideways pointer parallax. His sprite sits in the lit flat with his back to us; clicking the window turns him round and fires `lateNightWindow`. On a phone the scene fills the top 66% so the name sits below the window. The `distant` variant, the ~1,450 rects, the fog and `TITLE_ART_URL` are gone.

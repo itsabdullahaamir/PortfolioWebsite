@@ -91,13 +91,9 @@ import { useSound } from '../lib/sound.js';
  *
  * ## Performance
  *
- * Reported live as "the website lags a bit whilst doing this", and the
- * cause is what is being zoomed: the main menu alone is ~1,450 SVG
- * `<rect>`s (`TitleBackdrop.jsx`'s four parallax planes and their
- * per-building window grids) plus three `feGaussianBlur` window-glow
- * filters. A browser re-rasterizes vector content whenever the scale it
- * is drawn at changes, so an un-promoted zoom re-draws that entire scene
- * on every frame.
+ * Reported live as "the website lags a bit whilst doing this": a browser
+ * re-rasterizes vector content whenever its scale changes, so an
+ * un-promoted zoom re-draws the whole screen on every frame.
  *
  * Three things address it, and the first two only work together:
  *
@@ -111,9 +107,8 @@ import { useSound } from '../lib/sound.js';
  *      duration of the move (refcounted, since an outgoing and an
  *      incoming instance can both be moving across a commit). This is
  *      not a separate nice-to-have: a promoted layer only stays cheap
- *      while its contents hold still, and window-flicker/solo-glow
- *      (SVG opacity), fog-drift (SVG transform) and the film grain
- *      (background-position) all repaint continuously, which would force
+ *      while its contents hold still, and the film grain
+ *      (background-position) repaints continuously, which would force
  *      the layer to re-rasterize and put the per-frame cost right back.
  *      `animation-play-state` rather than cancelling, so they resume
  *      exactly where they were. Framer Motion is unaffected — it drives

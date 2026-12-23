@@ -122,8 +122,8 @@ function makeRun(config = {}) {
   const prompts = [];
   const sounds = [];
   const ctx = {
-    W: 960,
-    H: 540,
+    W: config.W ?? 960,
+    H: config.H ?? 540,
     time: 0,
     frame: 0,
     input,
@@ -412,6 +412,32 @@ tap(reduced, 'action');
 tap(reduced, 'action');
 check('reduced motion presents full dialogue and keeps choices usable', reduced.events.some((event) => event.name === 'enter'));
 reduced.scene.dispose(reduced.ctx);
+
+// A phone held upright: closer view, same room, same taps, text inside the box.
+{
+  const run = makeRun({ W: 480, H: 576 });
+  const wide = run.scene.view(1280, 720);
+  const tall = run.scene.view(375, 450);
+  check('only a narrow screen gets the closer view', wide.W === 960 && wide.H === 540 && tall.W === 480 && tall.H === 576);
+  const rows = [];
+  const g = { ...stubContext(), measureText: (value) => ({ width: String(value).length * 11 }) };
+  g.fillText = (value, x, y) => rows.push([value, x, y]);
+  run.scene.draw(g, run.ctx);
+  // Spawn is x 180, so the 240-wide view starts at x 60. The whole room height shows.
+  run.input.click((100 - 60) * 2, 232 * 2);
+  tick(run, 260);
+  rows.length = 0;
+  run.scene.draw(g, run.ctx);
+  check('phone: a tap walks to the desk and its text fits', rows.length > 2
+    && rows.every(([value, x, y]) => value === 'Tap' || (x >= 24 && x + value.length * 11 <= 456 && y < 268)), JSON.stringify(rows));
+  tick(run, 200);
+  run.input.click(440, 100); // anywhere: next line
+  tick(run, 200);
+  run.input.click(100, 232);
+  tick(run);
+  check('phone: tapping Open it opens the desk', run.events.length === 1 && run.events[0].name === 'desk', JSON.stringify(run.events));
+  run.scene.dispose(run.ctx);
+}
 
 const pointerRun = makeRun();
 pointerRun.input.click(200, 448);

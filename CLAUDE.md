@@ -817,3 +817,7 @@ FORTY-EIGHT HOURS drawn in pixel art (`src/game/scenes/fortyEightArt.js`), episo
 ## 18. The 23 Dec round (built, awaiting the owner's look)
 
 Everything in "Owner feedback, 23 Dec 2026" at the top of `docs/TODO.md`. In short: episode pages rebuilt as full-screen interactive scenes (`src/components/episode/`), every game endless behind a "CV complete" prompt, EVENT DAY's fixing bar, RUN IT's route guide, a design board and a mouse on the floor, CityMind and CHIP case files, and a one-page resume next to the full one. **`npm run resume:pdf` now writes both PDFs and fails if the short one passes one page.** CityMind credit follows git blame: never claim the A* router. Tiny labels (8 to 11px) are now 12px everywhere; do not go below that. `Panel`, `RevealPanel`, `EpisodeArt`, `LayeredArt`, `CaseFile.jsx`, `public/explorer/` and `make-explorer-art.py` are deleted, so ignore older notes about them. Written by Claude: every free worker was out of quota or failed.
+
+## 19. 23 Dec, second look (built, awaiting the owner's look)
+
+Owner: episode pages "Lovely!", THE STACK "Perfect!", so leave both alone. RUN IT's guide is now on course 1 only; EVENT DAY fixes with one press from nearby; FORTY-EIGHT HOURS lost its dotted commit path; the title screen is a pixel city (`scripts/make-title-art.py` into `public/title/`), replacing the drawn SVG skyline described in older notes. `TITLE_ART_URL` is gone. `/floor` has a closer view on phones (`view()` in `src/game/CLAUDE.md`).

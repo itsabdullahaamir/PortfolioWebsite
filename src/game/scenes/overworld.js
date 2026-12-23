@@ -1,6 +1,6 @@
 import { BODY, clamp } from '../draw.js';
 import { alpha, mix } from '../palette.js';
-import { VW } from '../engine.js';
+import { VH, VW } from '../engine.js';
 import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
 
 const ASSET_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
@@ -50,8 +50,6 @@ export function preloadFloor() {
  * action opens a typed dialogue instead of navigating on contact.
  */
 
-const VIEW_W = 480;
-const VIEW_H = 270;
 const TILE = 16;
 const PIXEL_SCALE = 2;
 const ROOM_W = 480;
@@ -65,6 +63,7 @@ const DOOR_Y = 64;
 // Dialogue box geometry, full resolution (960x540), shared by the drawing
 // pass and the pointer hit test. One helper so both agree on what counts
 // as tapping "Open it", "Leave it", or just advancing the text.
+const NARROW_W = 480;
 const DIALOGUE_PAD_X = 24;
 const DIALOGUE_PAD_Y = 12;
 const DIALOGUE_H = 200;
@@ -242,10 +241,14 @@ export function createOverworld(config) {
     walkDistance: 0,
     walking: false,
   };
-  const camera = {
-    x: clamp(player.x, VIEW_W / 2, ROOM_W - VIEW_W / 2),
-    y: clamp(player.y, VIEW_H / 2, ROOM_H - VIEW_H / 2),
-  };
+  const camera = { x: player.x, y: player.y, w: 0, h: 0 };
+  /** Fits the camera to the live view, centring the room where the view is bigger. */
+  function clampCamera(ctx) {
+    camera.w = ctx.W / PIXEL_SCALE;
+    camera.h = ctx.H / PIXEL_SCALE;
+    camera.x = ROOM_W > camera.w ? clamp(camera.x, camera.w / 2, ROOM_W - camera.w / 2) : ROOM_W / 2;
+    camera.y = ROOM_H > camera.h ? clamp(camera.y, camera.h / 2, ROOM_H - camera.h / 2) : ROOM_H / 2;
+  }
   const unlocks = new Map();
   let roomCanvas;
   let roomCtx;
@@ -310,8 +313,7 @@ export function createOverworld(config) {
       shown: ctx.reducedMotion ? lines[0].length : 0,
       blipStep: 0,
       choice: 0,
-      // Lower half of the view -> box at the top, otherwise at the bottom.
-      boxY: player.y > VIEW_H / 2 ? DIALOGUE_PAD_Y : ctx.H - DIALOGUE_PAD_Y - DIALOGUE_H,
+      atTop: player.y > ROOM_H / 2, // never over the player
       hasChoice: !TITLES[spot.kind] && (spot.kind !== 'door' || spot.door.unlocked),
     };
     path = [];
@@ -395,7 +397,7 @@ export function createOverworld(config) {
         dialogue.shown >= line.length &&
         dialogue.lineIndex === dialogue.lines.length - 1
       ) {
-        const hit = dialogueChoiceHit(pointer.x, pointer.y, dialogue.boxY);
+        const hit = dialogueChoiceHit(pointer.x, pointer.y, dialogueBox(ctx, dialogue.atTop));
         if (hit !== null) {
           dialogue.choice = hit;
           chooseDialogue(ctx);
@@ -501,8 +503,8 @@ export function createOverworld(config) {
 
   function pointerWorldPoint(pointer) {
     return {
-      x: pointer.x / PIXEL_SCALE + camera.x - VIEW_W / 2,
-      y: pointer.y / PIXEL_SCALE + camera.y - VIEW_H / 2,
+      x: pointer.x / PIXEL_SCALE + camera.x - camera.w / 2,
+      y: pointer.y / PIXEL_SCALE + camera.y - camera.h / 2,
     };
   }
 
@@ -526,15 +528,21 @@ export function createOverworld(config) {
   }
 
   return {
+    /** A phone held upright gets a closer, taller view that follows the player. */
+    view: (cssW, cssH) => (cssW / cssH >= 1.2
+      ? { W: VW, H: VH }
+      : { W: NARROW_W, H: 2 * Math.round((NARROW_W * cssH) / cssW / 2) }),
+
     init(ctx) {
       disposed = false;
+      clampCamera(ctx);
       loadPixelFonts();
       loadPlayerImage().then((image) => {
         if (!disposed) playerImage = image;
       });
       roomCanvas = document.createElement('canvas');
-      roomCanvas.width = VIEW_W;
-      roomCanvas.height = VIEW_H;
+      roomCanvas.width = camera.w;
+      roomCanvas.height = camera.h;
       roomCtx = roomCanvas.getContext('2d');
       if (!roomCtx) throw new Error('The overworld could not create its pixel canvas.');
       mapCanvas = document.createElement('canvas');
@@ -572,8 +580,8 @@ export function createOverworld(config) {
           }
           ctx.shake?.(2, 220);
           ctx.burst?.({
-            x: (anim.spot.x - camera.x + VIEW_W / 2) * PIXEL_SCALE,
-            y: (DOOR_Y - camera.y + VIEW_H / 2) * PIXEL_SCALE,
+            x: (anim.spot.x - camera.x + camera.w / 2) * PIXEL_SCALE,
+            y: (DOOR_Y - camera.y + camera.h / 2) * PIXEL_SCALE,
             count: 10,
             color: 'bone',
             speed: 110,
@@ -634,16 +642,15 @@ export function createOverworld(config) {
       const { palette } = ctx;
       camera.x += (player.x - camera.x) * (ctx.reducedMotion ? 1 : 0.14);
       camera.y += (player.y - camera.y) * (ctx.reducedMotion ? 1 : 0.14);
-      camera.x = ROOM_W > VIEW_W
-        ? clamp(camera.x, VIEW_W / 2, ROOM_W - VIEW_W / 2)
-        : ROOM_W / 2;
-      camera.y = ROOM_H > VIEW_H
-        ? clamp(camera.y, VIEW_H / 2, ROOM_H - VIEW_H / 2)
-        : ROOM_H / 2;
+      clampCamera(ctx);
+      if (roomCanvas.width !== camera.w || roomCanvas.height !== camera.h) {
+        roomCanvas.width = camera.w;
+        roomCanvas.height = camera.h;
+      }
 
-      roomCtx.clearRect(0, 0, VIEW_W, VIEW_H);
+      roomCtx.clearRect(0, 0, camera.w, camera.h);
       roomCtx.save();
-      roomCtx.translate(VIEW_W / 2 - camera.x, VIEW_H / 2 - camera.y);
+      roomCtx.translate(camera.w / 2 - camera.x, camera.h / 2 - camera.y);
       roomCtx.drawImage(mapCanvas, 0, 0);
       drawRoomObjects(roomCtx, ctx, spots, focused, unlocks, ctx.time);
       if (mouse.mode !== 'hidden') drawMouse(roomCtx, mouse, ctx.time, palette);
@@ -659,7 +666,7 @@ export function createOverworld(config) {
       g.imageSmoothingEnabled = false;
       g.drawImage(roomCanvas, 0, 0, ctx.W, ctx.H);
       g.restore();
-      if (dialogue) drawDialogueText(g, dialogue, palette);
+      if (dialogue) drawDialogueText(g, dialogue, palette, dialogueBox(ctx, dialogue.atTop));
     },
 
     dispose() {
@@ -940,7 +947,7 @@ function drawPiano(g, spot, palette, focused) {
 
 function drawNightTint(g, camera, palette) {
   g.fillStyle = alpha(palette.ink, 0.24);
-  g.fillRect(camera.x - VIEW_W / 2, camera.y - VIEW_H / 2, VIEW_W, VIEW_H);
+  g.fillRect(camera.x - camera.w / 2, camera.y - camera.h / 2, camera.w, camera.h);
 }
 
 function drawWarmLights(g, spots, unlocks, palette, time, reducedMotion) {
@@ -1220,17 +1227,25 @@ function drawPrompt(g, spot, time, palette, reducedMotion) {
   g.textAlign = 'left';
 }
 
-function dialogueBox(boxY) {
-  const x = DIALOGUE_PAD_X;
-  const y = boxY;
-  const w = VW - DIALOGUE_PAD_X * 2;
-  const h = DIALOGUE_H;
+/** The one source of dialogue geometry, for drawing and for tap hit tests. */
+function dialogueBox(ctx, atTop) {
+  const narrow = ctx.W < VW;
+  const x = narrow ? DIALOGUE_PAD_Y : DIALOGUE_PAD_X;
+  const w = ctx.W - x * 2;
+  const h = narrow ? 256 : DIALOGUE_H;
+  const y = atTop ? DIALOGUE_PAD_Y : ctx.H - DIALOGUE_PAD_Y - h;
+  const leaveX = narrow ? 200 : 280;
   const textX = x + DIALOGUE_TEXT_PAD;
   const textMaxW = w - DIALOGUE_TEXT_PAD * 2;
   const speakerY = y + DIALOGUE_TEXT_PAD;
   const bodyY = speakerY + 28;
   const choiceY = y + h - DIALOGUE_TEXT_PAD - 12;
   return {
+    narrow,
+    leaveX,
+    bodyFont: 32,
+    rowH: narrow ? 32 : 34,
+    maxRows: narrow ? 4 : 3,
     x,
     y,
     w,
@@ -1240,14 +1255,13 @@ function dialogueBox(boxY) {
     speakerY,
     bodyY,
     choiceY,
-    openRect: { x: textX - 8, y: choiceY - 24, w: 260, h: 48 },
-    leaveRect: { x: textX + 280, y: choiceY - 24, w: 260, h: 48 },
+    openRect: { x: textX - 8, y: choiceY - 24, w: leaveX - 20, h: 48 },
+    leaveRect: { x: textX + leaveX, y: choiceY - 24, w: leaveX - 20, h: 48 },
   };
 }
 
 /** Which choice area a pointer tap landed in, or null for "advance text". */
-function dialogueChoiceHit(x, y, boxY) {
-  const { openRect, leaveRect } = dialogueBox(boxY);
+function dialogueChoiceHit(x, y, { openRect, leaveRect }) {
   const inRect = (rect) =>
     x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
   if (inRect(openRect)) return 0;
@@ -1255,8 +1269,8 @@ function dialogueChoiceHit(x, y, boxY) {
   return null;
 }
 
-function drawDialogueText(g, dialogue, palette) {
-  const { x, y, w, h, textX, textMaxW, speakerY, bodyY, choiceY } = dialogueBox(dialogue.boxY);
+function drawDialogueText(g, dialogue, palette, box) {
+  const { narrow, leaveX, x, y, w, h, textX, textMaxW, speakerY, bodyY, choiceY } = box;
   const { spot } = dialogue;
   const line = dialogue.lines[dialogue.lineIndex];
   const shown = Math.floor(dialogue.shown);
@@ -1283,14 +1297,14 @@ function drawDialogueText(g, dialogue, palette) {
   g.fillText(speaker, textX, speakerY);
 
   // Body: wrap computed from the FULL line, then revealed letter by letter,
-  // so words never jump rows while typing. Max 3 rows.
-  g.font = `32px "KenPixel High", ${BODY}`;
-  const rows = wrapText(g, line, textMaxW).slice(0, 3);
+  // so words never jump rows while typing. 
+  g.font = `${box.bodyFont}px "KenPixel High", ${BODY}`;
+  const rows = wrapText(g, line, textMaxW).slice(0, box.maxRows);
   let remaining = shown;
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
     const take = Math.min(remaining, row.length);
-    if (take > 0) g.fillText(row.slice(0, take), textX, bodyY + i * 34);
+    if (take > 0) g.fillText(row.slice(0, take), textX, bodyY + i * box.rowH);
     remaining -= take;
   }
 
@@ -1301,20 +1315,20 @@ function drawDialogueText(g, dialogue, palette) {
     if (dialogue.choice === 0) drawChoiceArrow(g, textX, choiceY, palette);
     g.fillStyle = dialogue.choice === 0 ? palette.bone : alpha(palette.bone, 0.58);
     g.fillText('Open it', textX + 22, choiceY);
-    if (dialogue.choice === 1) drawChoiceArrow(g, textX + 280, choiceY, palette);
+    if (dialogue.choice === 1) drawChoiceArrow(g, textX + leaveX, choiceY, palette);
     g.fillStyle = dialogue.choice === 1 ? palette.bone : alpha(palette.bone, 0.58);
-    g.fillText('Leave it', textX + 302, choiceY);
+    g.fillText('Leave it', textX + leaveX + 22, choiceY);
     g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
-    g.fillText('Z / Enter', textX + textMaxW, choiceY);
+    if (!narrow) g.fillText('Z / Enter', textX + textMaxW, choiceY);
     g.textAlign = 'left';
   } else {
     g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
     g.textBaseline = 'middle';
-    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', textX + textMaxW, choiceY);
+    g.fillText(narrow ? 'Tap' : complete ? 'Z / Enter' : 'Z finish · X skip', textX + textMaxW, choiceY);
     g.textAlign = 'left';
   }
 }

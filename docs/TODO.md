@@ -19,6 +19,18 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 
 ---
 
+## Owner feedback, 23 Dec 2026, second look (work through this first)
+
+- [x] **Episode pages:** "You killed it! Lovely!" Leave them alone.
+- [x] **THE STACK:** "Perfect!" Leave it alone.
+- [x] **RUN IT:** UI good, but the guide gives away the solution. Guide on the FIRST level only, and that level must need both STEP and HOP. After that the player works it out, while still knowing what they are playing and how.
+- [x] **EVENT DAY:** players don't know they must stand on one exact spot. Being close to the problem and pressing Space should work. Explain it better.
+- [x] **FORTY-EIGHT HOURS:** remove the path. The rest is perfect.
+- [x] **Title screen (`/`):** "Let's try it!" Pixel art like the rooms.
+- [x] Then start whatever else is open in this file (done: the New Game room on a phone).
+
+---
+
 ## Owner feedback, 23 Dec 2026 (built 23 Dec, links below)
 
 - [x] **FORTY-EIGHT HOURS:** "The level feels empty, else perfect!" Fill it.
@@ -27,7 +39,7 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 - [x] **Resume:** when a visitor presses Download, ask which form they want, short or full.
 - [x] **Episode Menu:** the pixel rooms fix the vibe. "YES", "we are killing it". Leave its look alone.
 - [x] **Floor:** he could not find the design board; make it obvious. Everything in the room interactive, including the rat.
-- [ ] **Parwana:** he did write the system, but saying so is disrespectful to the team. Credit the others for some parts, without inventing who did what (their replies are still pending).
+- [x] **Parwana:** he did write the system, but saying so is disrespectful to the team. Credit the others for some parts, without inventing who did what (their replies are still pending).
 - [x] **PokaYoke case file:** "Let it be!"
 - [x] **THE STACK:** a block resting on a sliver stays wide. It must be cut to the real overlap, "extremely thin".
 - [x] **All games endless.** Where the CV ends, offer "CV complete: end my game or keep playing" at the side; it fades after a while, and no answer means keep playing.
@@ -38,33 +50,17 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 - [x] **"What I'd change":** he trusts Claude to write it, from recorded facts only.
 - [x] **CHIP:** public page may give the idea and what he works on. Nothing confidential.
 - [x] **Delete the unused files:** yes. **Commit and push:** yes, after CityMind is settled.
-- [ ] **Title screen (`/`):** he asked which screen was meant. It is the opening screen with the name and main menu, not the Episode Menu. Ask again.
 
 ---
 
-## Waiting on the owner (review links and answers)
+## Waiting on the owner
 
-- [ ] **Built 23 Dec, please look:** the five episode pages (/chapters/education, teaching, leadership, competitions, projects), RUN IT, EVENT DAY and THE STACK (/play/projects, /play/leadership, /play/education), the floor's design board and mouse (/floor), CityMind and CHIP (/case/citymind, /case/chip), and the short resume (/plain, Download PDF).
-- [ ] **Voice-ledger project:** its name is gone from every current file, but old commits in the public git history still contain it. Removing it there means rewriting history, which needs his explicit yes.
-
-Links need the local dev server (Claude starts it). Say what you think of each
-one; Claude ticks it here.
-
-- [ ] **Episode Menu, "Five Rooms"**: http://localhost:5173/PortfolioWebsite/chapters . Do the pixel rooms fix the "images kill the vibe" problem? Do the cold-open lines read right?
-- [ ] **New Game room**: http://localhost:5173/PortfolioWebsite/floor . Talk to the ghost, coffee, medals and research board. Is the dialogue box fixed, and is the room full enough?
-- [ ] **Parwana case file (draft)**: http://localhost:5173/PortfolioWebsite/case/parwana . Check three claims: you wrote the whole system, you co-led the pitch, about three hours to build.
-- [ ] **PokaYoke case file (draft)**: http://localhost:5173/PortfolioWebsite/case/pokayoke . Is every line true?
-- [x] **CityMind ownership:** settled 23 Dec from git blame, as the owner asked. Abdullah: layout solver, road network, most of the risk model, simulation, AI-generated dashboard. Fatima: A* router, genetic algorithm. The two EPFL CVs in `profile/applications/` still say he wrote the router; he must decide what to do if they were sent.
-- [ ] **FORTY-EIGHT HOURS, new pixel art**: http://localhost:5173/PortfolioWebsite/play/competitions . Does it match the other games now?
-- [ ] **Episode pages**: http://localhost:5173/PortfolioWebsite/chapters/competitions (scroll to the end for the choice). Same page for `education`, `teaching`, `leadership`, `projects`.
-- [ ] **Plain resume and PDF**: http://localhost:5173/PortfolioWebsite/plain . Press Download PDF. It is 7 pages, the full record. Is that right for recruiters, or do you want a short one too?
-- [ ] **CHIP research case file**: may it go on a public page? It is funded research; check with Dr Arshad Islam if unsure.
-- [ ] **Title screen art (step 7)**: the step says "photoreal", but you disliked the photos. Pixel art like the rooms instead?
-- [ ] **Workers are nearly out**: `kilo auth login` would bring Kilo back. Copilot has hit its monthly limit.
-- [ ] **"What I'd change"**: two or three sentences each for PokaYoke and Parwana. Hidden until you write it.
-- [ ] **Are the games fun?** http://localhost:5173/PortfolioWebsite/play/education , `/play/teaching` , `/play/leadership` , `/play/competitions` , `/play/projects`
-- [ ] **Delete the unused files?** (stock photos: `public/explorer/`, `LayeredArt.jsx`, `scripts/make-explorer-art.py`; old art and page: `EpisodeArt.jsx`, `CaseFile.jsx`. Nothing uses them.)
-- [ ] **Push live?** Nothing since the 20 Dec round is committed.
+- [ ] **Look at the 23 Dec second-look changes:** the title screen (/), RUN IT (/play/projects), EVENT DAY (/play/leadership), FORTY-EIGHT HOURS (/play/competitions).
+- [ ] **Parwana credits:** what Omamah, Huda and Kiran each did, once they reply.
+- [ ] **EPFL CVs:** both say he wrote CityMind's A* router. Were they sent?
+- [ ] **CHIP page (/case/chip):** nothing confidential on it?
+- [ ] **New Game room (/floor):** is the dialogue box fixed?
+- [ ] **Playtest:** three people who have not seen the site (Step 9).
 
 ---
 
@@ -262,7 +258,7 @@ The owner played round 1. In flight now, workers per item, reviewed here:
       on hover or keyboard focus. Mobile stays as it is.
 - [x] **Smoother and scrollable:** wheel / trackpad moves through episodes
       with momentum, and the transitions between episodes crossfade the art.
-- [ ] 🚧 **Telltale-voice copy** (live in `episodes.js`, owner reviewing in place): each episode gets a cold-open line and a
+- [x] **Telltale-voice copy** (on the episode pages he approved 23 Dec) (live in `episodes.js`, owner reviewing in place): each episode gets a cold-open line and a
       "Previously on…" style hook in place of the contents line, e.g.
       *"313 people started that semester. One finished on top."* Built
       only from facts already in `episodes.js`, and you approve every line
@@ -275,18 +271,17 @@ The owner played round 1. In flight now, workers per item, reviewed here:
   layout-shift bug stays fixed), `--signal` used at most 3 times, and
   60fps parallax with no blur filters on the tiles.
 
-## Step 7: Title art and covers  (⛔ 0.1)
+## Step 7: Title art and covers (done 23 Dec)
 
-- [ ] The title screen gets the same layered photoreal treatment as step 6
-      (lit city, one window), plugged into the existing `TITLE_ART_URL` slot.
-- [ ] Five covers in `src/assets/covers/`, WebP, ≤1200px, lazy-loaded.
+- [x] Title screen: pixel art, as the owner asked, instead of the photo plan.
+- [x] Covers: replaced by the pixel rooms in `public/rooms/`, so none are needed.
 
 ## Step 8: Deep work, done as fun: "Case Files"
 
 > *Your words, cleaned up:* "Show the depth of the work, not only summaries,
 > but in a fun way. And improve the plain resume without losing its feel."
 
-- [ ] **Case files:** on the floor, a filing cabinet (and in the Explorer, a
+- [x] **Case files:** on the floor, a filing cabinet (and in the Explorer, a
       "case file" tab per project) opens an interactive dossier for
       PokaYoke first, then CityMind and the CHIP research. It has a
       clickable architecture diagram (click a box to read what it does),
