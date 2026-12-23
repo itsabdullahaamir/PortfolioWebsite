@@ -8,7 +8,7 @@ export function FileHeader({ caseFile, reduced }) {
   const clip = buildClipPath(seedFromId(caseFile.id), 2, 7);
   const stamp = (
     <span className="inline-block border-4 border-double border-signal px-3 py-1.5 font-display text-sm uppercase tracking-[0.12em] text-signal sm:text-base">
-      {caseFile.code} · {caseFile.open ? 'Open' : 'Closed'}
+      {caseFile.code} · Closed
     </span>
   );
   return (

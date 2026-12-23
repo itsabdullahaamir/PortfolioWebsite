@@ -821,3 +821,7 @@ Everything in "Owner feedback, 23 Dec 2026" at the top of `docs/TODO.md`. In sho
 ## 19. 23 Dec, second look (built, awaiting the owner's look)
 
 Owner: episode pages "Lovely!", THE STACK "Perfect!", so leave both alone. RUN IT's guide is now on course 1 only; EVENT DAY fixes with one press from nearby; FORTY-EIGHT HOURS lost its dotted commit path; the title screen is a pixel city (`scripts/make-title-art.py` into `public/title/`), replacing the drawn SVG skyline described in older notes. `TITLE_ART_URL` is gone. `/floor` has a closer view on phones (`view()` in `src/game/CLAUDE.md`).
+
+## 20. CHIP is private
+
+`/case/chip` and its cabinet are gone at the owner's request; older notes that call it live are out of date. See `src/data/CLAUDE.md`.

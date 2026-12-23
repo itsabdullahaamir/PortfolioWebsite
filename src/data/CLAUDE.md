@@ -193,3 +193,7 @@ Second entry, `/case/parwana`. Facts come from the public repo's README, `core/r
 - `shortResume.js` (new): the one-page resume, read only by `scripts/make-resume-pdf.mjs`. Change it with `profile.js` when a fact changes.
 - `episodes.js`: every panel has an `exhibit`. CityMind's copy follows git blame.
 - `caseFiles.js`: four cases. CHIP stays at public level (idea and what he works on) and has `open: true`. Parwana's teammates are credited jointly until they reply with who did what.
+
+## CHIP case file removed
+
+The owner wants it private for now, so the entry is out of `caseFiles.js` (a flag would still ship its text in the bundle). The one-line CHIP role on the resume stays. To restore, revert the commit "Take the CHIP case file off the site". Do not re-add it without his word.

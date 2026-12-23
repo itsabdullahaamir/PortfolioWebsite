@@ -319,41 +319,6 @@ export const caseFiles = [
     ],
     changes: ['I would write tests for each module on its own before joining them. With one shared graph, a mistake in one place shows up somewhere else.'],
   },
-  {
-    // CHIP is ongoing research. Only what the site already says publicly:
-    // the idea and the kind of work. No data, sources, findings or methods.
-    id: 'chip',
-    open: true,
-    episodeId: 'teaching',
-    code: 'CASE 04',
-    title: 'CHIP',
-    tagline: 'Does disease follow the weather?',
-    result: 'HEC-funded research, in progress',
-    meta: [
-      { label: 'Status', value: 'Ongoing' },
-      { label: 'Role', value: 'Research assistant' },
-      { label: 'Where', value: 'Parallel Computing Networks lab, FAST-NUCES' },
-      { label: 'Funding', value: 'Higher Education Commission' },
-    ],
-    coldOpen: [
-      'Floods, heatwaves, monsoons.',
-      'Then, sometimes, people get sick.',
-      'CHIP asks whether the two move together in Pakistan.',
-    ],
-    problem:
-      'If disease in Pakistan tracks weather and natural disasters, a forecast could be an early warning. Checking that needs national health and climate records that line up with each other, and those are barely documented. Most of the work comes before any model.',
-    diagram: [
-      { id: 'find', label: 'Find', sub: 'Records', detail: 'Track down national health and climate records in the first place.', feeds: ['clean'] },
-      { id: 'clean', label: 'Clean', sub: 'Make them agree', detail: 'Get records that were never meant to be compared into a shape where they can be.', feeds: ['connect'] },
-      { id: 'connect', label: 'Connect', sub: 'Knowledge graph', detail: 'Link places, events and illness in one structure that can be asked questions.', feeds: ['ask'] },
-      { id: 'ask', label: 'Ask', sub: 'The research question', detail: 'Do they move together? The project is still running, so there is no answer here yet.', feeds: [] },
-    ],
-    roles: [{ who: 'Abdullah Aamir', did: ['Research assistant: finding, cleaning and structuring the data'] }],
-    decisions: [
-      { title: 'What is not on this page', body: 'The project is ongoing and funded, so its data, methods and early results stay with the lab. This page covers the idea and the kind of work.' },
-    ],
-    changes: [],
-  },
 ];
 
 export const getCaseFile = (id) => caseFiles.find((c) => c.id === id);

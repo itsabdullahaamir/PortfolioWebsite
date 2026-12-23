@@ -58,7 +58,7 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 - [ ] **Look at the 23 Dec second-look changes:** the title screen (/), RUN IT (/play/projects), EVENT DAY (/play/leadership), FORTY-EIGHT HOURS (/play/competitions).
 - [ ] **Parwana credits:** what Omamah, Huda and Kiran each did, once they reply.
 - [ ] **EPFL CVs:** both say he wrote CityMind's A* router. Were they sent?
-- [ ] **CHIP page (/case/chip):** nothing confidential on it?
+- [x] **CHIP page:** he wants it private for now, so it is off the site. To bring it back, revert the commit "Take the CHIP case file off the site".
 - [ ] **New Game room (/floor):** is the dialogue box fixed?
 - [ ] **Playtest:** three people who have not seen the site (Step 9).
 
