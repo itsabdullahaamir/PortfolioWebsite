@@ -94,3 +94,7 @@ the 3.2 makeup gain scheduled, all four cues (`navigate`/`select`/`toast`/
 ## Step 5 (20 Dec)
 
 `sound.js` gained `talk(pitch)`, a ~35ms dialogue blip for the floor's typed text, one pitch per object.
+
+## 22 Dec: `loadFloor.js`
+
+Loads the `/floor` chunk and awaits `preloadFloor()` from `../game/scenes/overworld.js` (sprites, player sheet, fonts). `App.jsx` uses it as the `lazy()` loader and `MainMenu.jsx` calls it early to warm the cache.

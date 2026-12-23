@@ -101,7 +101,7 @@ export default function ResultsView({
             {/* Score, Best & Rank readout */}
             <div className={`mt-5 flex flex-wrap items-end justify-between gap-4 border-y py-4 ${mat.rule}`}>
               <div>
-                <p className={`font-body text-[10px] font-bold uppercase tracking-[0.2em] ${mat.mutedText}`}>
+                <p className={`font-body text-[12px] font-bold uppercase tracking-[0.2em] ${mat.mutedText}`}>
                   Score
                 </p>
                 <p className="mt-0.5 font-body text-4xl font-bold leading-none tabular-nums">
@@ -110,7 +110,7 @@ export default function ResultsView({
                 <p className={`mt-1.5 flex flex-wrap items-center gap-2 font-body text-xs uppercase tracking-[0.14em] ${mat.subtleText}`}>
                   <span className="tabular-nums">Best {best}</span>
                   {isNewBest ? (
-                    <span className="bg-signal px-1.5 py-0.5 font-body text-[10px] font-bold uppercase tracking-[0.16em] text-bone">
+                    <span className="bg-signal px-1.5 py-0.5 font-body text-[12px] font-bold uppercase tracking-[0.16em] text-bone">
                       New best
                     </span>
                   ) : null}
@@ -118,7 +118,7 @@ export default function ResultsView({
               </div>
 
               <div className="text-left sm:text-right">
-                <p className={`font-body text-[10px] font-bold uppercase tracking-[0.2em] ${mat.mutedText}`}>
+                <p className={`font-body text-[12px] font-bold uppercase tracking-[0.2em] ${mat.mutedText}`}>
                   Rank
                 </p>
                 <p className="mt-1 font-body text-base font-bold uppercase tracking-[0.06em]">
@@ -228,7 +228,7 @@ export default function ResultsView({
                     className={`border-l-2 pl-3 ${open ? mat.accentBorder : mat.dimRule}`}
                   >
                     <p
-                      className={`font-body text-[10px] font-bold uppercase tracking-[0.14em] ${
+                      className={`font-body text-[12px] font-bold uppercase tracking-[0.14em] ${
                         open ? mat.subtleText : mat.mutedText
                       }`}
                     >

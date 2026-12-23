@@ -65,5 +65,5 @@ export function mix(a, b, t) {
   const [r2, g2, b2] = parse(b);
   const k = Math.max(0, Math.min(1, t));
   const to = (x, y) => Math.round(x + (y - x) * k);
-  return `rgb(${to(r1, r2)}, ${to(g1, g2)}, ${to(b1, b2)})`;
+  return `#${((to(r1, r2) << 16) | (to(g1, g2) << 8) | to(b1, b2)).toString(16).padStart(6, '0')}`;
 }

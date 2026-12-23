@@ -86,7 +86,7 @@ import { useSound } from '../lib/sound.js';
  */
 
 const ACTION =
-  'border border-bone/25 px-3 py-2 font-body text-[11px] uppercase tracking-[0.14em] text-bone/70 transition-colors duration-150 hover:border-bone/60 hover:text-bone';
+  'border border-bone/25 px-3 py-2 font-body text-[12px] uppercase tracking-[0.14em] text-bone/70 transition-colors duration-150 hover:border-bone/60 hover:text-bone';
 
 function assetUrl(name, variant) {
   return `${import.meta.env.BASE_URL}design/${name}${variant}.webp`;
@@ -277,7 +277,7 @@ export default function DesignGallery() {
         </div>
 
         <header className="mt-10">
-          <p className="font-body text-[11px] uppercase tracking-[0.22em] text-bone/55">
+          <p className="font-body text-[12px] uppercase tracking-[0.22em] text-bone/55">
             {designProfile.eyebrow} · {designProfile.org}
           </p>
           <h1 className="mt-3 font-display text-2xl uppercase leading-none tracking-tight text-bone sm:text-3xl">
@@ -295,7 +295,7 @@ export default function DesignGallery() {
             {designProfile.highlights.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1 px-4 py-3">
                 <span className="font-display text-xl text-bone sm:text-2xl">{stat.value}</span>
-                <span className="font-body text-[10px] uppercase tracking-[0.12em] text-bone/55">
+                <span className="font-body text-[12px] uppercase tracking-[0.12em] text-bone/55">
                   {stat.label}
                 </span>
               </div>
@@ -327,7 +327,7 @@ export default function DesignGallery() {
                 }`}
               >
                 {chip.label}
-                <span className="font-body text-[11px] text-bone/40">{chip.count}</span>
+                <span className="font-body text-[12px] text-bone/40">{chip.count}</span>
               </button>
             );
           })}
@@ -344,7 +344,7 @@ export default function DesignGallery() {
               <h2 className="font-display text-lg uppercase tracking-tight text-bone sm:text-xl">
                 {work.title}
               </h2>
-              <span className="ml-auto font-body text-[11px] uppercase tracking-[0.14em] text-bone/45">
+              <span className="ml-auto font-body text-[12px] uppercase tracking-[0.14em] text-bone/45">
                 {work.org}
               </span>
             </div>
@@ -358,7 +358,7 @@ export default function DesignGallery() {
               {work.tags.map((tag) => (
                 <li
                   key={tag}
-                  className="border border-bone/20 px-2 py-1 font-body text-[11px] uppercase tracking-[0.1em] text-bone/60"
+                  className="border border-bone/20 px-2 py-1 font-body text-[12px] uppercase tracking-[0.1em] text-bone/60"
                 >
                   {tag}
                 </li>
@@ -385,7 +385,7 @@ export default function DesignGallery() {
                       style={{ aspectRatio: `${frame.w} / ${frame.h}` }}
                     />
                   </button>
-                  <figcaption className="mt-2 font-body text-[11px] uppercase tracking-[0.1em] text-bone/50">
+                  <figcaption className="mt-2 font-body text-[12px] uppercase tracking-[0.1em] text-bone/50">
                     {frame.caption}
                   </figcaption>
                 </figure>

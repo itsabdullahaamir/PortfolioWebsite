@@ -493,7 +493,7 @@ export default function SettingsOverlay() {
                   </ul>
                 )}
 
-                <p className="mt-3 shrink-0 font-body text-[11px] leading-snug text-bone/50">
+                <p className="mt-3 shrink-0 font-body text-[12px] leading-snug text-bone/50">
                   {LICENCE_CREDIT}
                 </p>
               </div>

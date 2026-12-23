@@ -297,6 +297,42 @@ html.route-moving *::after {
     content: ' (' attr(href) ')';
     font-size: 0.7em;
   }
+
+  /* Entry links already show their URL as the link text. */
+  .dossier details a[href^='http']::after {
+    content: none;
+  }
+
+  .dossier details > summary [aria-hidden='true'] {
+    display: none;
+  }
+
+  .dossier {
+    zoom: 0.8;
+  }
+
+  .dossier aside > div:first-child {
+    display: block !important;
+    min-height: 9rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .dossier aside > div:first-child img {
+    float: right;
+    width: 8rem;
+    height: 8rem;
+    margin: 0;
+  }
+
+  /* Keep a heading with its first entry, and a row on one page. */
+  .dossier section > div:first-child {
+    break-after: avoid;
+  }
+
+  .dossier li,
+  .dossier section > div > div {
+    break-inside: avoid;
+  }
 }
 
 /*

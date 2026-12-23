@@ -99,3 +99,49 @@ New lazy-loaded screen (DRAFT content, see `../data/CLAUDE.md`). One readable co
 
 - **`CaseFileStory.jsx` (new) replaces `CaseFile.jsx` on `/case/:id`.** The owner liked the PokaYoke writing and hated the UI. Rebuilt by a Claude design agent in the same app (the owner chose this over a separate Next.js app, so music, settings, ESC and transitions keep working): a torn-paper file header with a CASE 01 CLOSED stamp; a pinned cold open where a counter runs $280 to $81,000,000,000,000 and back as you scroll; an editable "spell-check for data" demo labelled as an illustration; a pinned architecture pipeline where a token travels the six steps and the reviewer visibly drops an unsupported finding; stamped who-did-what; flip-over decision cards. Content comes only from `caseFiles.js`. Reduced motion (OS or setting) turns every pinned or scroll-driven piece into plain flow. `CaseFile.jsx` stays on disk, unrouted, until the new page is approved.
 - **Floor.jsx:** the bottom bar is now an Undertale-style status strip (key caps, door pips, a touch-only d-pad); the volume pill is gone. **Play.jsx:** carries the settings gear beside the journal so the fixed HUD never covers a game.
+
+## Step 6, part 1 (20 Dec): `ChapterSelect.jsx` filmstrip, wheel, crossfade; `CaseFileStory.jsx` colour
+
+- **Collapsing filmstrip (lg and up):** at rest each tile is a slim title bar; hovering or focusing anything in the bottom cluster expands it to the full thumbnails. The cluster sits in a box that reserves the EXPANDED height (296px, measured) with its content anchored to the bottom, so expanding grows upward into the art and never changes page height. If you change tile size, re-measure and update that number. Below `lg` nothing changed.
+- **Wheel/trackpad:** one gesture steps one episode (60px threshold, 350ms momentum lock), only when the page fits the viewport; a short window still scrolls normally.
+- **Crossfade:** the outgoing art stays mounted for ~420ms and fades out; at most two full-detail `EpisodeArt` exist at once, only during a fade. Instant under reduced motion.
+- **Optional `coldOpen` / `hook` fields:** the hero renders them in place of `subtitle` when an episode has them. All five are set in `episodes.js`.
+- **PokaYoke colour pass** (owner: "a bit bland in terms of colour"): sections now alternate full-bleed bands of `paper`, `shadow` and `dusk` instead of one long ink scroll, with role stamps in signal/dusk/shadow and mixed decision cards. Classes only, no content or logic change. Known miss: the dusk band's blueprint grid is painted under the band's `::before` fill and does not show.
+Coded by Copilot (both); Claude moved the strip to bottom-anchored (the first pass left a ~150px gap above the action links) and fixed red-on-dusk small text in `Pipeline.jsx`. Checked in real Chrome.
+- **Follow-up, same day:** the cold-open lines are now LIVE in `episodes.js` (`coldOpen`/`hook` on all five) so the owner can judge them in place. To fit them, the hero dropped the tag keywords from its meta line (now `N panels · years`), reserves two cold-open lines at `lg`, and the bottom cluster's top margin went `mt-8` to `mt-4`. Measured at 1495x766: page height equals the viewport exactly and the Start button sits at the same y on all five episodes, so the wheel stays active and nothing shifts on hover.
+
+## Step 6, part 2 (20 Dec): real photos on `/chapters`, a look per episode on `/chapters/:id`
+
+- **Cold-open copy rewritten plainly** on the owner's "too corny": each line is now a straight fact (e.g. "Ranked first of 313 in the first semester at FAST."). Keep that register; no dramatic phrasing.
+- **`ChapterSelect.jsx`**: the hero is now `../components/LayeredArt.jsx` (graded Pexels photos in two depth layers with pointer parallax) and the filmstrip tiles use `public/explorer/<id>-thumb.webp`; the other episodes' layers are warmed with `new Image()` on mount so hover switching is instant. `EpisodeArt` is no longer imported here.
+- **`EpisodeView.jsx`**: each episode has its own identity from a config keyed by episode id: Education = ruled paper sheets, Teaching = slate chalkboard bands, Leadership = tilted tickets with a perforated edge, Competitions = bone scoreboard cards on brown/ink bands, Projects = blueprint grid. Full-bleed bands alternate down the page; text, links and the title card are unchanged, and `--signal` is still the title plus the Play button. Claude fixed two defects in Copilot's pass: the ticket perforation ran through the text (content now padded clear of it), and ruled lines inside the Education card struck through the body text (removed from the card, kept on the band).
+
+## 22 Dec: `ChapterSelect.jsx` is now "Five Rooms", supersedes every earlier `/chapters` layout above
+
+The owner picked "Five Rooms" from three clickable mockups but said the stock photos "really kill the vibe". Each episode is a tall panel into the pixel-art room behind its floor door: `public/rooms/<episode id>.webp`, 256x144, drawn by `scripts/make-room-art.py`, scaled with `image-rendering: pixelated`. One panel is open (cold open, hook, Start), the rest are strips. Below `lg` the strips stack.
+- **Art rule:** keep the figure within x 112 to 144 of the 256px frame, because that is all a closed strip shows, and nothing important below y 100, where the text sits.
+- **Input:** one `index` driven by mouse move, `:focus-visible`, Left/Right, wheel. Mouse moves are compared by position, because panels sliding under a still cursor also fire pointer events. A touch tap on a closed panel opens it; every other click navigates.
+- `--signal` is spent once (the bar over the open title). `night-surface` was added here and on `EpisodeView.jsx` to stop the cream scrollbar gutter.
+- The hero, filmstrip, crossfade and photo layers are gone. `LayeredArt.jsx`, `public/explorer/` and `scripts/make-explorer-art.py` are now unused, kept until the owner says to delete them.
+- Written by Claude, not a worker (both free workers were busy). Checked in Chrome at 1495, 1024 and 375 wide: no sideways overflow.
+
+## 22 Dec: a second case in `CaseFileStory.jsx`
+
+Picks the exhibit from `caseFile.demo.kind`, is keyed by case id so state resets between cases, and links to the next case in the footer.
+
+## 22 Dec: `Floor.jsx`
+
+The prompt mirror gained lines for the ghost and the look-only objects. The header and event handling are unchanged.
+
+## 22 Dec: `EpisodeView.jsx` and `PlainResume.jsx`
+
+- `EpisodeView.jsx`: header and ending are now `components/episode/`. The Play button wears the game's own `material`. `--signal` is still the title plus the Play button's edge. The ending links go somewhere, so this is not the fake "jump to panel" menu that was removed.
+- `PlainResume.jsx`: the red button downloads `public/Abdullah-Aamir-Resume.pdf`; "Print this page" keeps the old print path. Print styles in `index.css` were tightened (9 pages to 7, photo beside the name, no doubled URLs).
+
+## 23 Dec
+
+- `EpisodeView.jsx` is a thin host for `components/episode/`; the paper cards and per-episode config are gone.
+- `PlainResume.jsx`: Download PDF opens a native `<dialog>` offering Short (one page) or Full (seven). Its Escape is stopped from reaching `EscapeBack`.
+- `Play.jsx`: a scene's `complete` event clears the episode and shows `CompletePrompt`; "End game" stays by the journal after that.
+- `CaseFileStory.jsx`: a case with `open: true` (CHIP) is stamped Open; the footer goes to the next case and wraps.
+- `CaseFile.jsx` is deleted.

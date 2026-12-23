@@ -38,6 +38,12 @@ export function parseTypoNumbers(lines = []) {
 
 export const formatDollars = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 
+/** Thousands separators, no currency symbol. Used by the counter. */
+export const formatCount = (n) => Math.round(n).toLocaleString('en-US');
+
+/** Visible fee amount with the Rs prefix. */
+export const formatRupees = (n) => `Rs ${Math.round(n).toLocaleString('en-US')}`;
+
 /**
  * Illustrative only: a mock entry row with toy checks named after the
  * concepts the case file describes (range check, comparison with the
@@ -59,10 +65,54 @@ export function checkAmount(text, previous) {
   return { severity: null, note: 'No finding with evidence behind it.', verdict: 'Pass' };
 }
 
+/**
+ * The verdict engine for the register-check illustration. Pure: rules and
+ * inputs in, verdict out. A rule without a `label` is a silent check (the
+ * fee rule) — it fires on its condition alone, never on a checkbox.
+ *
+ * Verdict: STOP if any fired rule is STOP, else CAUTION if anything fired,
+ * else PROCEED WITH NORMAL CARE. The `fee: true` rule fires strictly when
+ * the fee is over the cap.
+ */
+export function judge(rules, checkedIds, fee, cap) {
+  const fired = [];
+  for (const rule of rules) {
+    if (rule.fee) {
+      if (fee > cap) fired.push(rule);
+    } else if (checkedIds.has(rule.id)) {
+      fired.push(rule);
+    }
+  }
+  let verdict = 'PROCEED WITH NORMAL CARE';
+  let tone = 'shadow';
+  if (fired.some((rule) => rule.verdict === 'STOP')) {
+    verdict = 'STOP';
+    tone = 'signal';
+  } else if (fired.length > 0) {
+    verdict = 'CAUTION';
+    tone = 'dusk';
+  }
+  return { verdict, fired, tone };
+}
+
 // Self-check of the toy rules, runs once in dev only.
 if (import.meta.env?.DEV) {
   console.assert(checkAmount('280', 280).verdict === 'Pass');
   console.assert(checkAmount('81000000000000', 280).severity === 'High');
   console.assert(checkAmount('2800', 280).severity === 'Medium');
   console.assert(checkAmount('abc', 280).severity === 'High');
+  const rules = [
+    { id: 'not_in_register', verdict: 'STOP' },
+    { id: 'repeat_offender', verdict: 'CAUTION' },
+    { id: 'fee_over_cap', fee: true, verdict: 'STOP' },
+  ];
+  console.assert(judge(rules, new Set(), 0, 15000).verdict === 'PROCEED WITH NORMAL CARE');
+  console.assert(judge(rules, new Set(['repeat_offender']), 0, 15000).verdict === 'CAUTION');
+  console.assert(judge(rules, new Set(['not_in_register']), 0, 15000).verdict === 'STOP');
+  console.assert(judge(rules, new Set(['repeat_offender']), 15000, 15000).verdict === 'CAUTION');
+  console.assert(judge(rules, new Set(), 15001, 15000).verdict === 'STOP');
+  console.assert(judge(rules, new Set(['repeat_offender']), 60000, 15000).verdict === 'STOP');
+  console.assert(judge(rules, new Set(), 15000, 15000).tone === 'shadow');
+  console.assert(judge(rules, new Set(['repeat_offender']), 0, 15000).tone === 'dusk');
+  console.assert(judge(rules, new Set(), 15001, 15000).tone === 'signal');
 }

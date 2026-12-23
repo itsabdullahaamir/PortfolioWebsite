@@ -134,6 +134,11 @@ import { useSettings } from '../context/SettingsContext.jsx';
  * behavior).
  */
 
+const PDFS = [
+  { file: 'Abdullah-Aamir-Resume-Short.pdf', title: 'Short', note: 'One page. The highlights.' },
+  { file: 'Abdullah-Aamir-Resume.pdf', title: 'Full', note: 'Seven pages. Every role, project and award.' },
+];
+
 /** Deterministic id fragment from arbitrary content — never an array index. */
 function slug(str) {
   return String(str)
@@ -303,6 +308,7 @@ const CONTROL_BUTTON =
 
 export default function PlainResume() {
   const { showToast } = useToast();
+  const chooser = useRef(null);
   const { motion: motionEnabled } = useSettings();
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = prefersReducedMotion || !motionEnabled;
@@ -446,8 +452,7 @@ export default function PlainResume() {
     };
   }, []);
 
-  const handleDownload = () => {
-    showToast('pdfDownload');
+  const handlePrint = () => {
     setPrinting(true);
     expandAllDetailsInDom();
     window.print();
@@ -475,7 +480,7 @@ export default function PlainResume() {
                 width="160"
                 height="160"
                 onError={() => setPhotoBroken(true)}
-                className="mb-3 h-40 w-40 border-2 border-ink object-cover lg:h-36 lg:w-36"
+                className="mb-3 h-40 w-40 border-2 border-ink object-cover lg:h-24 lg:w-24"
               />
             ) : null}
             <h1 className="font-display text-xl uppercase leading-tight text-ink sm:text-2xl lg:text-xl">
@@ -523,7 +528,7 @@ export default function PlainResume() {
               entirely on desktop, so nothing shows there regardless. */}
           <nav
             aria-label="Sections"
-            className="dossier-chrome hud-clear hud-clear-wide-reset order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-paper px-6 pb-1.5 pt-2 lg:order-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
+            className="dossier-chrome hud-clear hud-clear-wide-reset order-3 -mx-6 sticky top-0 z-30 flex gap-1 overflow-x-auto [scrollbar-width:thin] border-y border-ink/15 bg-paper px-6 pb-1.5 pt-2 lg:static lg:z-auto lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0"
           >
             {sectionViews.map((section) => {
               const isActive = section.id === activeSectionId;
@@ -548,7 +553,7 @@ export default function PlainResume() {
                   <span className="min-w-0 font-display text-xs uppercase tracking-[0.06em] lg:leading-[1.15] sm:text-[13px]">
                     {section.heading}
                   </span>
-                  <span className="ml-auto shrink-0 font-body text-[11px] text-ink/40 lg:mt-px">
+                  <span className="ml-auto shrink-0 font-body text-[12px] text-ink/40 lg:mt-px">
                     {filtering ? section.count : section.totalCount}
                   </span>
                 </a>
@@ -564,13 +569,51 @@ export default function PlainResume() {
               elements didn't name it, on the judgment call that an
               interactive "print this" control has no reason to appear on
               the resulting printout (see this batch's report). */}
-          <div className="order-2 flex flex-col gap-2 lg:order-3">
+          <div className="order-2 flex flex-col">
+            {/* Rebuilt with `npm run resume:pdf` whenever resume copy changes. */}
             <button
               type="button"
-              onClick={handleDownload}
+              onClick={() => chooser.current.showModal()}
               className="dossier-chrome border-2 border-signal bg-signal px-4 py-3 text-center font-display text-xs uppercase tracking-[0.16em] text-bone transition-colors duration-150 hover:border-ink hover:bg-ink"
             >
-              Download / print
+              Download PDF
+            </button>
+            <dialog
+              ref={chooser}
+              aria-labelledby="pdf-chooser"
+              onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
+              onClick={(event) => event.target === event.currentTarget && chooser.current.close()}
+              className="m-auto w-[min(30rem,calc(100vw-2rem))] border-[3px] border-ink bg-bone p-0 text-ink backdrop:bg-ink/75"
+            >
+              <div className="p-6">
+                <h2 id="pdf-chooser" className="font-display text-lg uppercase leading-tight">Which one do you want?</h2>
+                <div className="mt-4 grid gap-3">
+                  {PDFS.map(({ file, title, note }) => (
+                    <a
+                      key={file}
+                      href={`${import.meta.env.BASE_URL}${file}`}
+                      download
+                      onClick={() => { showToast('pdfDownload'); chooser.current.close(); }}
+                      className="border-2 border-ink px-4 py-3 transition-colors duration-150 hover:bg-ink hover:text-bone"
+                    >
+                      <span className="block font-display text-sm uppercase">{title}</span>
+                      <span className="mt-1 block font-body text-sm">{note}</span>
+                    </a>
+                  ))}
+                </div>
+                <button type="button" onClick={() => chooser.current.close()} className="mt-4 font-body text-sm underline underline-offset-4">
+                  Cancel
+                </button>
+              </div>
+            </dialog>
+          </div>
+          <div className="order-2 -mt-7 flex flex-col gap-2 lg:order-4 lg:mt-0">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="dossier-chrome self-start font-body text-xs uppercase tracking-[0.12em] text-ink/70 underline decoration-ink/30 underline-offset-4 hover:text-ink"
+            >
+              Print this page
             </button>
             {/* The design gallery. A second link here is a deliberate
                 exception to the "exactly one back link" instruction that
@@ -615,7 +658,7 @@ export default function PlainResume() {
             {profile.highlights.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1 px-4 py-4">
                 <span className="font-display text-2xl text-ink sm:text-3xl">{stat.value}</span>
-                <span className="font-body text-[11px] uppercase tracking-[0.14em] text-shadow">
+                <span className="font-body text-[12px] uppercase tracking-[0.14em] text-shadow">
                   {stat.label}
                 </span>
               </div>

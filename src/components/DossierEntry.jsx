@@ -49,7 +49,7 @@ export default function DossierEntry({ entry, open, onToggle }) {
               {entry.tags.map((tag) => (
                 <li
                   key={tag}
-                  className="border border-ink/25 px-1.5 py-0.5 font-body text-[10px] uppercase tracking-[0.12em] text-shadow"
+                  className="border border-ink/25 px-1.5 py-0.5 font-body text-[12px] uppercase tracking-[0.12em] text-shadow"
                 >
                   {tag}
                 </li>

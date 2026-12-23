@@ -193,7 +193,7 @@ export default function TitleScreen() {
   }, [beat, advanceFromStart, advanceFromPresents, advanceFromReveal]);
 
   return (
-    <main>
+    <main className="night-surface">
       {beat === BEATS.START ? (
         <StartPrompt onStart={advanceFromStart} reducedMotion={reducedMotion} />
       ) : null}

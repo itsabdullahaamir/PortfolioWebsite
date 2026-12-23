@@ -9,6 +9,7 @@ import { useProgress } from '../context/ProgressContext.jsx';
 import TitleScreen from '../components/game/TitleScreen.jsx';
 import RevealObject from '../components/game/RevealObject.jsx';
 import JournalOverlay from '../components/game/JournalOverlay.jsx';
+import CompletePrompt from '../components/game/CompletePrompt.jsx';
 import ResultsView from '../components/game/ResultsView.jsx';
 import { getMaterialMeta, useGameReducedMotion } from '../components/game/material.js';
 import SettingsButton from '../components/SettingsButton.jsx';
@@ -91,10 +92,13 @@ export default function Play() {
   const [attempts, setAttempts] = useState(0);
   const [latest, setLatest] = useState(null);
   const [briefFrozen, setBriefFrozen] = useState(false);
+  // null until every beat is found, then 'asking' and, once answered, 'endless'.
+  const [completion, setCompletion] = useState(null);
 
   const phaseRef = useRef('brief');
   const revealedRef = useRef([]);
   const revealSeqRef = useRef(0);
+  const lastRunRef = useRef({});
   const journalBtnRef = useRef(null);
   const bumpTimerRef = useRef(null);
 
@@ -120,6 +124,8 @@ export default function Play() {
     setScoreInfo({ score: 0, best: 0, isNewBest: false });
     setAttempts(0);
     setLatest(null);
+    setCompletion(null);
+    lastRunRef.current = {};
     setBriefFrozen(false);
   }, [id]);
 
@@ -189,6 +195,12 @@ export default function Play() {
         setRevealQueue((prev) => [...prev, entry]);
       } else if (name === 'progress') {
         setProgress(data.value ?? 0);
+        lastRunRef.current = data;
+      } else if (name === 'complete') {
+        lastRunRef.current = data;
+        clearEpisode(id);
+        setProgress(1);
+        setCompletion('asking');
       } else if (name === 'done') {
         const finalCount = revealedRef.current.length;
         const score = Number.isFinite(data.score) ? data.score : finalCount;
@@ -205,12 +217,24 @@ export default function Play() {
         setRevealQueue([]);
         setActiveReveal(null);
         setJournalOpen(false);
+        setCompletion(null);
         setPhase('results');
         if (data.outcome === 'win') clearEpisode(id);
       }
     },
     [game, clearEpisode, id],
   );
+
+  const keepPlaying = useCallback(() => {
+    setCompletion('endless');
+    // Hand the keyboard back to the game, as closeJournal does.
+    document.activeElement?.blur?.();
+  }, []);
+
+  const endRun = useCallback(() => {
+    const { score, stat } = lastRunRef.current;
+    handleEvent('done', { outcome: 'win', score, stat });
+  }, [handleEvent]);
 
   const handleRevealArrive = useCallback(() => {
     setJournalCount((prev) => Math.min(revealedRef.current.length, prev + 1));
@@ -268,6 +292,8 @@ export default function Play() {
     setOutcome(null);
     setStat('');
     setLatest(null);
+    setCompletion(null);
+    lastRunRef.current = {};
     setAttempts((n) => n + 1);
     setRunKey((n) => n + 1);
     setPhase('playing');
@@ -324,6 +350,15 @@ export default function Play() {
           <ProgressBar value={progress} />
 
           <div className="fixed bottom-4 right-4 z-30 flex items-center gap-2 print:hidden sm:bottom-6 sm:right-8">
+            {completion === 'endless' ? (
+              <button
+                type="button"
+                onClick={endRun}
+                className="border-2 border-bone/50 bg-ink px-3 py-1.5 font-body text-xs font-bold uppercase tracking-[0.16em] text-bone hover:border-bone"
+              >
+                End game
+              </button>
+            ) : null}
             <SettingsButton />
             <motion.button
               ref={journalBtnRef}
@@ -347,6 +382,10 @@ export default function Play() {
               </span>
             </motion.button>
           </div>
+
+          {completion === 'asking' && !journalOpen ? (
+            <CompletePrompt onEnd={endRun} onKeep={keepPlaying} reducedMotion={reducedMotion} />
+          ) : null}
 
           {activeReveal && !journalOpen ? (
             <RevealObject

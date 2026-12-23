@@ -66,3 +66,33 @@ New folder used only by `../screens/Play.jsx`: `material.js` (per-material metad
 ## Round 3 (20 Dec)
 
 `SettingsOverlay.jsx` accepts an initial tab, so the floor's piano can open it straight on Music (`openSettings(opener, 'music')` in `SettingsContext.jsx`). Copilot.
+
+## `LayeredArt.jsx` (20 Dec, Step 6)
+
+The Episode Explorer's full-bleed key art, replacing `EpisodeArt.jsx` on `/chapters` only (`EpisodeView.jsx`'s masthead still uses `EpisodeArt`). Two stacked `<img>` layers from `public/explorer/` (graded background, cut-out subject at the same frame position), both scaled 1.08 so movement never shows an edge, plus a faint drifting dust layer. Pointer parallax on `window` (background moves against the cursor, subject slightly with it), smoothed by a rAF lerp written straight to `style.transform` (no React state per frame), idle sine drift after 4s, device-orientation tilt on touch devices that do not need a permission prompt. Reduced motion: static, no listeners. The "contact shadow" is baked into the background image by the build script (the area behind the subject is darkened), which also hides the small gap the parallax opens. Coded by Copilot.
+
+## `Panel.jsx` (20 Dec): episode tones
+
+New `tone` values for `EpisodeView.jsx`'s per-episode looks: `transcript`, `shadow`, `chalk`, `scoreboard`, `scoreboardAlt`, `blueprint`. Each tone now also carries its border width (`frame`); `paper` and `night` keep exactly their old 3px border, fill and texture.
+
+## 22 Dec
+
+`LayeredArt.jsx` is no longer used by any screen (see `../screens/CLAUDE.md`, "Five Rooms"). `MainMenu.jsx` calls `loadFloor()` from `../lib/loadFloor.js` on mount, so NEW GAME opens on a fully drawn room.
+
+### `casefile/`, second case
+
+`VerdictDemo.jsx` (new) is Parwana's hands-on exhibit: tick what the register finds, set the fee, and the verdict and its cited rule update. The logic is the pure `judge()` in `shared.js`, self-checked in dev beside PokaYoke's `checkAmount`. `ColdOpen.jsx` takes an optional `counter` for a case with no typo to replay. Coded by Kilo; Claude restored the deleted `checkAmount` checks, fixed a runtime-built Tailwind class, and relabelled the slider.
+
+## 22 Dec: `episode/`
+
+- `EpisodeMasthead.jsx`: the episode's pixel room (`public/rooms/<id>.webp`) as a strip across the top with the title below it, so text never covers the figure. Drifts up to 12px with the mouse unless motion is reduced.
+- `EpisodeChoice.jsx`: up to four real links at the end of an episode, also on keys 1 to 4 while on screen. The shrinking bar is scenery; nothing happens when it ends, and reduced motion removes it.
+- `EpisodeArt.jsx` now has no users.
+OpenCode wrote the first version; Claude fixed the layout, panel count and timer.
+
+## 23 Dec
+
+- **`episode/`** is the episode page: `EpisodeMasthead`, then one `EpisodeScene` per panel (its own colour world from `episode.css`, keyed by `data-world`), an `EpisodeRail`, and `EpisodeChoice` at the end. `exhibits.jsx` holds the hands-on piece in each scene, chosen by the panel's `exhibit` field in `episodes.js`. The world colours in `episode.css` are literal hex on purpose: each episode has its own palette, outside the shared tokens.
+- **`game/CompletePrompt.jsx`**: "CV complete, end or keep playing". It leaves after 9s and no answer means keep playing. Hovering or focusing it holds it open.
+- **`MemoryToast.jsx`** is a solid ink panel with a blurred ink shadow for the soft edge. The old SVG mask resolved to zero size, so the toast had no background at all.
+- Deleted: `Panel`, `RevealPanel`, `EpisodeArt`, `LayeredArt`.

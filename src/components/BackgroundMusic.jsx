@@ -259,14 +259,14 @@ export default function BackgroundMusic() {
             </span>
             {expanded ? (
               <span className="min-w-0">
-                <span className="block font-display text-[10px] uppercase leading-none tracking-[0.2em] text-signal">
+                <span className="block font-display text-[12px] uppercase leading-none tracking-[0.2em] text-signal">
                   Now Playing
                 </span>
                 <span className="mt-1 block max-w-[13rem] truncate font-display text-sm leading-none text-bone">
                   {track.title}
                 </span>
                 {track.artist || track.album || track.source ? (
-                  <span className="mt-1 block max-w-[13rem] truncate font-body text-[11px] leading-none text-bone/60">
+                  <span className="mt-1 block max-w-[13rem] truncate font-body text-[12px] leading-none text-bone/60">
                     {[track.artist, track.album || track.source].filter(Boolean).join(' · ')}
                   </span>
                 ) : null}

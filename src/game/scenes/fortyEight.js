@@ -2,18 +2,30 @@ import {
   BODY,
   DISPLAY,
   clamp,
-  figure,
   grain,
-  halftone,
   lerp,
-  litWindow,
   rgba,
   rng,
   smooth,
   text,
   vignette,
-  withRim,
 } from '../draw.js';
+import { mix } from '../palette.js';
+import {
+  drawBand,
+  drawBug,
+  drawClouds,
+  drawCoffee,
+  drawCommits,
+  drawObstacle,
+  drawPlayer,
+  drawSigns,
+  drawSky,
+  drawStars,
+  drawStreet,
+  drawTowers,
+  drawTrail,
+} from './fortyEightArt.js';
 
 /**
  * FORTY-EIGHT HOURS -- episode 4, COMPETITIONS. The verb is ENDURANCE.
@@ -170,6 +182,8 @@ const BUG_HALF_H = 7;
 /* -- Scoring & Near-Miss -------------------------------------------- */
 const SCORE_PER_HOUR = 25;
 const SCORE_COFFEE = 150;
+const SCORE_COMMIT = 10;
+const COMMIT_HIT_R = 22;
 const NEAR_MISS_PX = 24;
 const NEAR_MISS_SCORE = 60;
 const NEAR_MISS_BUG_SCORE = 80;
@@ -264,7 +278,7 @@ function makeWindows(rand, w, h) {
  * per-frame loop allocation-free and guarantees rewinds on stumble
  * always replay the exact same geometry.
  */
-function buildCourse(H, endHour, beatHourSet, dailySeed) {
+function buildCourse(H, endHour, beatHourSet, dailySeed, from = 3, to = Math.round(endHour) - 3, hard = false) {
   const rand = rng(hashSeed(dailySeed));
   const cupRand = rng(hashSeed(dailySeed + 4099));
   const bugRand = rng(hashSeed(dailySeed + 8191));
@@ -272,16 +286,33 @@ function buildCourse(H, endHour, beatHourSet, dailySeed) {
   const obstacles = [];
   const coffees = [];
   const bugs = [];
+  const commits = [];
 
   let center = groundY * 0.5;
-  const first = 3;
-  const last = Math.max(first, Math.round(endHour) - 3);
-  let nextCupHour = 6 + Math.floor(cupRand() * 2);
+  let previous = center;
+  // A trail of commits marks a clean line from one gap to the next.
+  const trailTo = (hour, bend) => {
+    for (let i = 0; i < 5; i += 1) {
+      const t = (i + 0.5) / 5;
+      commits.push({
+        x: (hour - 1 + t) * HOUR_PX,
+        y: lerp(previous, center, smooth(t)) + Math.sin(t * Math.PI) * bend,
+        linked: i > 0,
+        collected: false,
+      });
+    }
+    previous = center;
+  };
+  const first = from;
+  const last = Math.max(first, to);
+  if (!hard) for (let hour = 1; hour < first; hour += 1) trailTo(hour, hour % 2 ? -60 : 60);
+  let nextCupHour = first + 3 + Math.floor(cupRand() * 2);
 
   for (let hour = first; hour <= last; hour += 1) {
-    const tRaw = clamp((hour - first) / Math.max(1, last - first), 0, 1);
+    const tRaw = hard ? 1 : clamp((hour - first) / Math.max(1, last - first), 0, 1);
 
     if (beatHourSet.has(hour)) {
+      trailTo(hour, hour % 4 ? 70 : -70);
       // Beat hours stay clear of buildings; occasionally reward a beat
       // hour with a coffee cup floating in open sky.
       if (hour >= nextCupHour && hour <= last - 2) {
@@ -304,6 +335,7 @@ function buildCourse(H, endHour, beatHourSet, dailySeed) {
     const wanted = lerp(minY, maxY, rand());
     center = clamp(clamp(wanted, center - step, center + step), minY, maxY);
 
+    trailTo(hour, 0);
     const gapTop = center - gap / 2;
     const gapBottom = center + gap / 2;
 
@@ -391,7 +423,7 @@ function buildCourse(H, endHour, beatHourSet, dailySeed) {
     }
   }
 
-  return { obstacles, coffees, bugs };
+  return { obstacles, coffees, bugs, commits };
 }
 
 /** One parallax band of distant rooftops, tiled by `span`. */
@@ -409,36 +441,6 @@ function buildBand(seed, span, count, minH, maxH) {
   return { span, items };
 }
 
-/** Build cached gradients once per init so draw() allocates none. */
-function makeGradients(g, H, palette) {
-  const groundY = H - GROUND_INSET;
-
-  const skyBase = g.createLinearGradient(0, 0, 0, groundY);
-  skyBase.addColorStop(0, rgba(palette.dusk, 0.3));
-  skyBase.addColorStop(0.55, rgba(palette.dusk, 0.16));
-  skyBase.addColorStop(1, rgba(palette.dusk, 0.06));
-
-  const skyDawn = g.createLinearGradient(0, 0, 0, groundY);
-  skyDawn.addColorStop(0, rgba(palette.dusk, 0.34));
-  skyDawn.addColorStop(0.55, rgba(palette.dusk, 0.26));
-  skyDawn.addColorStop(1, rgba(palette.dusk, 0.14));
-
-  const horizonGlow = g.createLinearGradient(0, groundY - 240, 0, groundY);
-  horizonGlow.addColorStop(0, rgba(palette.paper, 0));
-  horizonGlow.addColorStop(1, rgba(palette.paper, 0.29));
-
-  const beaconHalo = g.createRadialGradient(0, 0, 0, 0, 0, 62);
-  beaconHalo.addColorStop(0, rgba(palette.signal, 0.5));
-  beaconHalo.addColorStop(1, rgba(palette.signal, 0));
-
-  const cupHalo = g.createRadialGradient(0, 0, 0, 0, 0, 28);
-  cupHalo.addColorStop(0, rgba(palette.bone, 0.32));
-  cupHalo.addColorStop(0.55, rgba(palette.bone, 0.1));
-  cupHalo.addColorStop(1, rgba(palette.bone, 0));
-
-  return { skyBase, skyDawn, horizonGlow, beaconHalo, cupHalo };
-}
-
 export function createFortyEight(config) {
   const { beats = [], onDone = () => {} } = config;
 
@@ -450,13 +452,17 @@ export function createFortyEight(config) {
   const beatHourSet = new Set(beatHours.map((h) => Math.round(h)));
 
   let dailyTag = '';
+  let daySeed = 0;
   let obstacles = [];
   let coffees = [];
   let bugs = [];
+  let commits = [];
+  let commitCount = 0;
+  let courseEnd = 0;
+  let completed = false;
   let far = null;
   let mid = null;
   let stars = [];
-  let grads = null;
 
   let worldX = 0;
   let maxHourReached = 0;
@@ -498,8 +504,21 @@ export function createFortyEight(config) {
   const currentScore = () =>
     Math.max(
       0,
-      Math.floor(maxHourReached * SCORE_PER_HOUR + coffeeCount * SCORE_COFFEE + nearMissPoints),
+      Math.floor(maxHourReached * SCORE_PER_HOUR + coffeeCount * SCORE_COFFEE + nearMissPoints + commitCount * SCORE_COMMIT),
     );
+  const runStat = () => `${commitCount} commits, ${coffeeCount} coffees, ${completed ? `${Math.max(0, Math.floor(maxHourReached - endHour))} hours of overtime` : `hour ${Math.floor(maxHourReached)}`}`;
+
+  /** Overtime has no end: lay another day of course ahead and drop what is behind. */
+  function extendCourse(H) {
+    const from = courseEnd + 1;
+    courseEnd += 24;
+    const next = buildCourse(H, endHour, new Set(), daySeed + from * 31, from, courseEnd, true);
+    const ahead = (item) => item.x > worldX - HOUR_PX * 3;
+    obstacles = obstacles.filter(ahead).concat(next.obstacles);
+    coffees = coffees.filter(ahead).concat(next.coffees);
+    bugs = bugs.filter(ahead).concat(next.bugs);
+    commits = commits.filter(ahead).concat(next.commits);
+  }
 
   function spawnPopup(x, y, label, duration = 0.75) {
     const p = popups[popupCursor];
@@ -515,13 +534,11 @@ export function createFortyEight(config) {
   function finish(ctx, outcome) {
     if (finished) return;
     finished = true;
-    const hour = Math.floor(clamp(hoursNow(), 0, endHour));
     const score = currentScore();
-    const plural = stumbles === 1 ? '' : 's';
     ctx.sound(outcome === 'win' ? 'win' : 'fail');
     ctx.emit('done', {
       outcome,
-      stat: `Hour ${hour} of ${Math.round(endHour)}, ${stumbles} stumble${plural}, ${score} pts`,
+      stat: runStat(),
       score,
     });
     onDone(outcome);
@@ -547,7 +564,7 @@ export function createFortyEight(config) {
       size: 2.5,
     });
     if (stumbles >= MAX_STUMBLES) {
-      finish(ctx, 'end');
+      finish(ctx, completed ? 'win' : 'end');
       return;
     }
     rewind += STUMBLE_HOURS * HOUR_PX;
@@ -580,14 +597,18 @@ export function createFortyEight(config) {
       const { H } = ctx;
       const daily = getDailySeedInfo();
       dailyTag = daily.tag;
+      daySeed = daily.seed;
       const course = buildCourse(H, endHour, beatHourSet, daily.seed);
       obstacles = course.obstacles;
       coffees = course.coffees;
       bugs = course.bugs;
+      commits = course.commits;
+      commitCount = 0;
+      completed = false;
+      courseEnd = Math.ceil(endHour + FIRST_PLACE_LEAD) + 1;
 
       far = buildBand(1177, 1500, 26, 70, 190);
       mid = buildBand(3311, 1180, 20, 110, 265);
-      grads = null;
 
       const rand = rng(9007);
       stars = [];
@@ -644,7 +665,9 @@ export function createFortyEight(config) {
       if (finished) return;
 
       const tProg = clamp(hoursNow() / Math.max(1, endHour), 0, 1);
-      const baseScroll = lerp(SCROLL_START, SCROLL_END, tProg);
+      const flying = phase !== 'finale';
+      const baseScroll = lerp(SCROLL_START, SCROLL_END, tProg)
+        + (completed ? Math.min(110, (hoursNow() - endHour) * 1.6) : 0);
       // Coffee smoothly eases back to full speed over the last 0.4s.
       const slowBlend =
         slowTimer > 0
@@ -654,18 +677,18 @@ export function createFortyEight(config) {
           : 0;
       const scrollMult = lerp(1, COFFEE_SLOW_FACTOR, slowBlend);
 
-      if (phase === 'run') {
+      if (flying) {
         worldX += baseScroll * scrollMult * dt;
         if (rewind > 0) {
           const back = Math.min(rewind, REWIND_SPEED * dt);
-          worldX = Math.max(0, worldX - back);
+          worldX = Math.max(completed ? finishWorldX : 0, worldX - back);
           rewind -= back;
         }
       }
 
       // Flight. During the finale controls go quiet on purpose so the
       // closing tower landing reads cleanly.
-      const thrusting = phase === 'run' && ctx.input.held('action');
+      const thrusting = flying && ctx.input.held('action');
       vy = clamp(vy + (GRAVITY + (thrusting ? LIFT : 0)) * dt, -MAX_RISE, MAX_FALL);
       playerY += vy * dt;
 
@@ -698,7 +721,17 @@ export function createFortyEight(config) {
           vy = 0;
         }
         finaleT += dt;
-        if (finaleT >= FINALE_TIME) finish(ctx, 'win');
+        if (finaleT >= FINALE_TIME) {
+          // First place is on the board. Take off again for as long as you like.
+          completed = true;
+          phase = 'overtime';
+          stumbles = 0;
+          invuln = INVULN;
+          vy = -MAX_RISE;
+          extendCourse(H);
+          ctx.sound('win');
+          ctx.emit('complete', { score: currentScore(), stat: runStat() });
+        }
         return;
       }
 
@@ -722,6 +755,19 @@ export function createFortyEight(config) {
         if (invuln <= 0) stumble(ctx, PLAYER_X, groundY - 4);
         vy = -280;
         if (finished) return;
+      }
+
+      for (let i = 0; i < commits.length; i += 1) {
+        const c = commits[i];
+        if (c.collected) continue;
+        const dx = c.x - worldX;
+        if (dx < -COMMIT_HIT_R) continue;
+        if (dx > COMMIT_HIT_R) break;
+        if (Math.abs(c.y - playerY) > COMMIT_HIT_R) continue;
+        c.collected = true;
+        commitCount += 1;
+        ctx.sound('tick');
+        ctx.burst?.({ x: PLAYER_X, y: c.y, count: 4, color: 'bone', speed: 90, spread: Math.PI * 2, life: 0.3, gravity: 120, size: 2 });
       }
 
       // Coffee pickups.
@@ -848,11 +894,21 @@ export function createFortyEight(config) {
 
       // Beat reveals: one-way, in order.
       const hours = hoursNow();
-      if (hours > maxHourReached) maxHourReached = Math.min(endHour, hours);
+      if (hours > maxHourReached) maxHourReached = completed ? hours : Math.min(endHour, hours);
       while (nextBeat < beats.length && hours >= beatHours[nextBeat]) {
         ctx.emit('reveal', { index: nextBeat });
         ctx.sound('select');
         nextBeat += 1;
+      }
+
+      if (completed) {
+        if (hours > courseEnd - 6) extendCourse(H);
+        const score = currentScore();
+        if (score !== lastProgress) {
+          lastProgress = score;
+          ctx.emit('progress', { value: 1, score, stat: runStat() });
+        }
+        return;
       }
 
       const value = clamp(hours / endHour, 0, 1);
@@ -874,19 +930,23 @@ export function createFortyEight(config) {
     draw(g, ctx) {
       const { W, H, palette } = ctx;
       const groundY = H - GROUND_INSET;
-      if (!grads) grads = makeGradients(g, H, palette);
 
-      const hours = clamp(hoursNow(), 0, endHour);
-      const dawn = smooth(clamp((hours / endHour - 0.16) / 0.84, 0, 1));
+      const hours = completed ? hoursNow() : clamp(hoursNow(), 0, endHour);
+      // Overtime runs through further nights, one every 24 hours.
+      const dawn = completed
+        ? 0.5 + 0.5 * Math.cos(((hours - endHour) / 24) * Math.PI * 2)
+        : smooth(clamp((hours / endHour - 0.16) / 0.84, 0, 1));
       const still = ctx.reducedMotion;
 
-      drawSky(g, ctx, groundY, dawn, grads);
+      drawSky(g, ctx, groundY, dawn);
       drawStars(g, palette, stars, dawn);
-      drawBand(g, far, still ? 0 : 0.18, worldX, groundY, rgba(palette.shadow, 0.5), W);
-      halftone(g, 0, groundY - 210, W, 210, rgba(palette.bone, 0.09 + 0.06 * dawn), 'up', 13, 91);
-      drawBand(g, mid, still ? 0 : 0.42, worldX, groundY, rgba(palette.shadow, 0.9), W);
+      drawClouds(g, ctx, worldX, dawn);
+      drawBand(g, far, still ? 0 : 0.18, worldX, groundY, mix(palette.dusk, palette.ink, 0.35), palette, W);
+      drawBand(g, mid, still ? 0 : 0.42, worldX, groundY, mix(palette.dusk, palette.ink, 0.68), palette, W);
 
-      drawFinishTowers(g, ctx, worldX, endHour, groundY, phase === 'finale', grads);
+      drawSigns(g, ctx, worldX, groundY);
+      drawStreet(g, ctx, worldX, groundY, dawn);
+      drawFinishTowers(g, ctx, worldX, endHour, groundY, phase === 'finale');
 
       for (let i = 0; i < obstacles.length; i += 1) {
         const o = obstacles[i];
@@ -902,6 +962,8 @@ export function createFortyEight(config) {
       g.fillStyle = rgba(palette.bone, 0.13);
       g.fillRect(0, groundY, W, 2);
 
+      drawCommits(g, ctx, commits, worldX - PLAYER_X);
+
       // Coffee pickups.
       for (let i = 0; i < coffees.length; i += 1) {
         const c = coffees[i];
@@ -910,7 +972,7 @@ export function createFortyEight(config) {
         if (sx < -40) continue;
         if (sx > W + 40) break;
         const cy = still ? c.baseY : c.baseY + Math.sin(ctx.time * 3.1 + c.phase) * 5;
-        drawCoffee(g, ctx, sx, cy, grads, still);
+        drawCoffee(g, ctx, sx, cy);
       }
 
       // Bugs.
@@ -920,232 +982,20 @@ export function createFortyEight(config) {
         const sx = b.x - worldX + PLAYER_X;
         if (sx < -40) continue;
         if (sx > W + 40) break;
-        drawBug(g, ctx, sx, b.y, still);
+        drawBug(g, ctx, sx, b.y);
       }
 
-      if (!still) drawTrail(g, palette, trailX, trailY, trailHead, trailFill);
-      drawPlayer(g, ctx, playerY, vy, invuln, still);
+      if (!still) drawTrail(g, palette, trailX, trailY, trailHead, trailFill, TRAIL);
+      // Blinks while a stumble's grace period lasts.
+      if (invuln <= 0 || Math.floor(ctx.frame / 4) % 2) drawPlayer(g, ctx, PLAYER_X, playerY, vy);
       drawPopups(g, palette, popups);
 
-      vignette(g, W, H, palette, 0.52);
-      drawHud(g, ctx, hours, stumbles, currentScore(), dailyTag, slowTimer, flash);
+      vignette(g, W, H, palette, 0.25);
+      drawHud(g, ctx, completed ? `OVERTIME ${Math.max(0, Math.floor(hours - endHour))}` : `HOUR ${Math.floor(hours)}`, stumbles, currentScore(), dailyTag, slowTimer, flash);
 
       grain(g, W, H, still ? 0.03 : 0.05, still, ctx.frame);
     },
   };
-}
-
-/* -- The city ------------------------------------------------------- */
-
-function drawSky(g, ctx, groundY, dawn, grads) {
-  const { W, H, palette } = ctx;
-  g.fillStyle = palette.ink;
-  g.fillRect(0, 0, W, H);
-
-  g.fillStyle = grads.skyBase;
-  g.fillRect(0, 0, W, groundY);
-
-  if (dawn > 0.01) {
-    g.save();
-    g.globalAlpha = dawn;
-    g.fillStyle = grads.skyDawn;
-    g.fillRect(0, 0, W, groundY);
-    g.restore();
-  }
-
-  g.save();
-  g.globalAlpha = 0.17 + 0.83 * dawn;
-  g.fillStyle = grads.horizonGlow;
-  g.fillRect(0, groundY - 240, W, 240);
-  g.restore();
-}
-
-function drawStars(g, palette, stars, dawn) {
-  const fade = 1 - dawn;
-  if (fade <= 0.02) return;
-  for (let i = 0; i < stars.length; i += 1) {
-    const s = stars[i];
-    g.fillStyle = rgba(palette.bone, s.a * fade * 0.7);
-    g.beginPath();
-    g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-    g.fill();
-  }
-}
-
-function drawBand(g, band, factor, worldX, groundY, color, W) {
-  g.fillStyle = color;
-  const offset = -((worldX * factor) % band.span);
-  for (let base = offset - band.span; base < W + band.span; base += band.span) {
-    for (let i = 0; i < band.items.length; i += 1) {
-      const b = band.items[i];
-      const x = base + b.x;
-      if (x + b.w < -40 || x > W + 40) continue;
-      g.fillRect(x, groundY - b.h, b.w, b.h);
-      if (b.antenna) g.fillRect(x + b.w * 0.5 - 1, groundY - b.h - b.antenna, 2, b.antenna);
-    }
-  }
-}
-
-function drawWindows(g, palette, x, y, w, h, win, brightness) {
-  const cw = w / win.cols;
-  const ch = h / win.rows;
-  if (cw < 7 || ch < 7) return;
-  for (let r = 0; r < win.rows; r += 1) {
-    for (let c = 0; c < win.cols; c += 1) {
-      const i = r * win.cols + c;
-      if (!win.lit[i]) continue;
-      const wx = x + c * cw + cw * 0.26;
-      const wy = y + r * ch + ch * 0.24;
-      const ww = cw * 0.48;
-      const wh = ch * 0.46;
-      if (i === win.brightA || i === win.brightB) {
-        litWindow(g, wx, wy, ww, wh, palette, brightness);
-      } else {
-        g.fillStyle = rgba(palette.bone, 0.26 + 0.3 * brightness);
-        g.fillRect(wx, wy, ww, wh);
-      }
-    }
-  }
-}
-
-function drawObstacle(g, ctx, o, sx, dawn) {
-  const { palette } = ctx;
-  const brightness = clamp(1 - dawn * 0.55, 0, 1);
-
-  g.fillStyle = palette.ink;
-  g.fillRect(sx, o.gapBottom, BUILDING_W, o.bottomH);
-  g.fillStyle = rgba(palette.shadow, 0.45);
-  g.fillRect(sx, o.gapBottom, BUILDING_W * 0.22, o.bottomH);
-  drawWindows(g, palette, sx, o.gapBottom, BUILDING_W, o.bottomH, o.bottomWin, brightness);
-  g.fillStyle = rgba(palette.bone, 0.3);
-  g.fillRect(sx, o.gapBottom, BUILDING_W, 2);
-
-  if (o.mastH > 0) {
-    const mx = sx + o.mastX;
-    const my = o.gapBottom - o.mastH;
-    g.fillStyle = palette.ink;
-    g.fillRect(mx + MAST_W * 0.34, my, MAST_W * 0.32, o.mastH);
-    g.fillRect(mx, my + o.mastH * 0.3, MAST_W, 2);
-    g.fillRect(mx + MAST_W * 0.16, my + o.mastH * 0.55, MAST_W * 0.68, 2);
-    g.fillStyle = rgba(palette.bone, 0.34);
-    g.fillRect(mx + MAST_W * 0.34, my, 1.5, o.mastH);
-  }
-
-  if (o.topH > 0) {
-    g.fillStyle = palette.ink;
-    g.fillRect(sx, 0, BUILDING_W, o.topH);
-    g.fillStyle = rgba(palette.shadow, 0.45);
-    g.fillRect(sx, 0, BUILDING_W * 0.22, o.topH);
-    drawWindows(g, palette, sx, 0, BUILDING_W, o.topH, o.topWin, brightness);
-    g.fillStyle = rgba(palette.bone, 0.3);
-    g.fillRect(sx, o.topH - 2, BUILDING_W, 2);
-  }
-}
-
-/* -- Pickups & Hazards ---------------------------------------------- */
-
-function drawCoffee(g, ctx, x, y, grads, still) {
-  const { palette } = ctx;
-  g.save();
-  g.translate(x, y);
-
-  // Soft bone halo so the cup pops clearly against dusk and ink.
-  g.fillStyle = grads.cupHalo;
-  g.fillRect(-28, -28, 56, 56);
-
-  // Steam wisps (held still under reduced motion).
-  const s = still ? 0 : Math.sin(ctx.time * 4.5 + x * 0.05) * 2.2;
-  g.strokeStyle = rgba(palette.bone, 0.55);
-  g.lineWidth = 1.25;
-  g.beginPath();
-  g.moveTo(-4, -13);
-  g.quadraticCurveTo(-7 + s, -18, -3 - s * 0.5, -23);
-  g.moveTo(4, -13);
-  g.quadraticCurveTo(7 - s, -18, 3 + s * 0.5, -22);
-  g.stroke();
-
-  // Cup body: tapered bone trapezoid with ink rim & cardboard sleeve.
-  g.fillStyle = palette.bone;
-  g.beginPath();
-  g.moveTo(-8, -7);
-  g.lineTo(8, -7);
-  g.lineTo(6, 11);
-  g.lineTo(-6, 11);
-  g.closePath();
-  g.fill();
-
-  g.strokeStyle = palette.ink;
-  g.lineWidth = 1.25;
-  g.stroke();
-
-  // Sleeve band in shadow/ink.
-  g.fillStyle = palette.shadow;
-  g.fillRect(-7, -1, 14, 7);
-
-  // Lid.
-  g.fillStyle = palette.ink;
-  g.fillRect(-9.5, -10.5, 19, 3.5);
-  g.fillStyle = rgba(palette.bone, 0.85);
-  g.fillRect(-8.5, -9.5, 17, 1.5);
-
-  g.restore();
-}
-
-function drawBug(g, ctx, x, y, still) {
-  const { palette } = ctx;
-  const flutter = still ? 0 : Math.sin(ctx.time * 28 + x) * 3.5;
-
-  g.save();
-  g.translate(x, y);
-
-  // Thin wings fluttering behind the shell.
-  g.strokeStyle = rgba(palette.bone, 0.55);
-  g.fillStyle = rgba(palette.paper, 0.25);
-  g.lineWidth = 1;
-  g.beginPath();
-  g.ellipse(2, -7 + flutter * 0.3, 6, 3.5, -0.35, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-
-  // Legs (sharp ink strokes with subtle bone rim so they read on dusk).
-  g.strokeStyle = rgba(palette.bone, 0.5);
-  g.lineWidth = 1.25;
-  g.beginPath();
-  g.moveTo(-4, 3);
-  g.lineTo(-8, 9);
-  g.moveTo(0, 4);
-  g.lineTo(0, 10);
-  g.moveTo(5, 3);
-  g.lineTo(9, 9);
-  // Antennae facing left (towards the incoming player).
-  g.moveTo(-7, -3);
-  g.lineTo(-13, -9 - flutter * 0.2);
-  g.moveTo(-6, -5);
-  g.lineTo(-11, -12 + flutter * 0.2);
-  g.stroke();
-
-  // Shell silhouette with bone rim offset up-right.
-  g.fillStyle = rgba(palette.bone, 0.72);
-  g.beginPath();
-  g.ellipse(1.5, -1, 9.5, 6.5, 0, 0, Math.PI * 2);
-  g.fill();
-
-  g.fillStyle = palette.ink;
-  g.beginPath();
-  g.ellipse(0, 0, 9.5, 6.5, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Bright shell seam & eyes so the bug pops as a threat.
-  g.fillStyle = palette.paper;
-  g.fillRect(-5, -2.5, 3, 2.5);
-  g.strokeStyle = rgba(palette.bone, 0.55);
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(-1, -6);
-  g.lineTo(8, 0);
-  g.stroke();
-
-  g.restore();
 }
 
 function drawPopups(g, palette, popups) {
@@ -1168,115 +1018,26 @@ function drawPopups(g, palette, popups) {
 const secondRoofY = (H) => H * 0.665;
 const firstRoofY = (H) => H * 0.48;
 
-function drawFinishTowers(g, ctx, worldX, endHour, groundY, finale, grads) {
-  const { W, H, palette } = ctx;
+function drawFinishTowers(g, ctx, worldX, endHour, groundY, finale) {
+  const { W, H } = ctx;
   const firstCx = (endHour + FIRST_PLACE_LEAD) * HOUR_PX - worldX + PLAYER_X;
   const secondCx = firstCx - SECOND_PLACE_BACK * HOUR_PX;
   if (secondCx > W + 260) return;
-
-  const secondW = SECOND_PLACE_W;
-  const secondY = secondRoofY(H);
-  const firstW = 170;
-  const firstY = firstRoofY(H);
-
-  // Second place.
-  const sx = secondCx - secondW / 2;
-  g.fillStyle = palette.ink;
-  g.fillRect(sx, secondY, secondW, groundY - secondY);
-  g.fillStyle = rgba(palette.shadow, 0.45);
-  g.fillRect(sx, secondY, secondW * 0.2, groundY - secondY);
-  g.fillStyle = rgba(palette.bone, 0.34);
-  g.fillRect(sx - 8, secondY, secondW + 16, 3);
-  text(g, '2ND', secondCx, secondY + 42, {
-    size: 24,
-    face: DISPLAY,
-    color: rgba(palette.bone, 0.5),
-    align: 'center',
+  drawTowers(g, ctx, {
+    firstCx,
+    firstY: firstRoofY(H),
+    firstW: 170,
+    secondCx,
+    secondY: secondRoofY(H),
+    secondW: SECOND_PLACE_W,
+    groundY,
+    finale,
   });
-
-  // First place: the only --signal on this screen.
-  const fx = firstCx - firstW / 2;
-  if (fx < W + 60) {
-    g.fillStyle = palette.ink;
-    g.fillRect(fx, firstY, firstW, groundY - firstY);
-    g.fillStyle = rgba(palette.shadow, 0.45);
-    g.fillRect(fx, firstY, firstW * 0.2, groundY - firstY);
-    g.fillStyle = rgba(palette.bone, 0.34);
-    g.fillRect(fx - 8, firstY, firstW + 16, 3);
-
-    const beaconY = firstY - 44;
-    g.fillStyle = rgba(palette.ink, 0.9);
-    g.fillRect(firstCx - 2, beaconY, 4, 44);
-    const pulse = ctx.reducedMotion ? 0.8 : 0.66 + 0.34 * Math.sin(ctx.time * 3.1);
-
-    g.save();
-    g.translate(firstCx, beaconY);
-    g.globalAlpha = pulse;
-    g.fillStyle = grads.beaconHalo;
-    g.fillRect(-62, -62, 124, 124);
-    g.restore();
-
-    g.fillStyle = rgba(palette.signal, 0.6 + 0.4 * pulse);
-    g.beginPath();
-    g.arc(firstCx, beaconY, 7, 0, Math.PI * 2);
-    g.fill();
-    text(g, '1ST', firstCx, firstY + 42, {
-      size: 26,
-      face: DISPLAY,
-      color: rgba(palette.signal, 0.92),
-      align: 'center',
-    });
-  }
-
-  if (finale) {
-    g.strokeStyle = rgba(palette.bone, 0.26);
-    g.lineWidth = 1.25;
-    g.setLineDash([8, 12]);
-    g.beginPath();
-    g.moveTo(secondCx + secondW / 2, secondY);
-    g.lineTo(firstCx - firstW / 2, firstY);
-    g.stroke();
-    g.setLineDash([]);
-  }
-}
-
-/* -- The player ------------------------------------------------------ */
-
-function drawTrail(g, palette, xs, ys, head, fill) {
-  for (let i = 0; i < fill; i += 1) {
-    const idx = (head - 1 - i + TRAIL * 2) % TRAIL;
-    const age = i / TRAIL;
-    g.fillStyle = rgba(palette.bone, 0.16 * (1 - age));
-    g.beginPath();
-    g.arc(xs[idx] - i * 1.6, ys[idx], 2.4 * (1 - age * 0.7), 0, Math.PI * 2);
-    g.fill();
-  }
-}
-
-function drawPlayer(g, ctx, y, velocity, invuln, still) {
-  const { palette } = ctx;
-  if (invuln > 0 && Math.floor(ctx.frame / 4) % 2 === 0) return;
-
-  g.save();
-  g.translate(PLAYER_X, y);
-  if (!still) g.rotate(clamp(velocity / 1100, -0.34, 0.44));
-
-  litWindow(g, 2, -3, 15, 11, palette, 0.9);
-  withRim(
-    g,
-    (gg) => figure(gg, -3, HALF_H + 2, 34, 3, false),
-    2.4,
-    0.8,
-    rgba(palette.bone, 0.62),
-    palette.ink,
-  );
-
-  g.restore();
 }
 
 /* -- HUD ------------------------------------------------------------- */
 
-function drawHud(g, ctx, hours, stumbles, score, dailyTag, slowTimer, flash) {
+function drawHud(g, ctx, clock, stumbles, score, dailyTag, slowTimer, flash) {
   const { W, H, palette } = ctx;
 
   // Live score and daily seed tag (top-left).
@@ -1309,7 +1070,7 @@ function drawHud(g, ctx, hours, stumbles, score, dailyTag, slowTimer, flash) {
   }
 
   // Clock and stumbles (top-right).
-  text(g, `HOUR ${Math.floor(hours)}`, W - 34, 46, {
+  text(g, clock, W - 34, 46, {
     size: 22,
     face: DISPLAY,
     color: rgba(palette.bone, 0.84),

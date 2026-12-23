@@ -5,6 +5,7 @@ import { useSettings } from '../context/SettingsContext.jsx';
 import TitleBackdrop from './TitleBackdrop.jsx';
 import { profile } from '../data/profile.js';
 import { useSound } from '../lib/sound.js';
+import { loadFloor } from '../lib/loadFloor.js';
 
 /**
  * Beat 3 of the opening sequence — spec section 4.1.
@@ -57,6 +58,12 @@ export default function MainMenu({ reducedMotion }) {
     const raf = requestAnimationFrame(() => setVisible(true));
     return () => cancelAnimationFrame(raf);
   }, [reducedMotion]);
+
+  // Warm NEW GAME while the visitor reads the menu, so the floor opens fully
+  // drawn. A failed fetch is ignored here; the route itself will retry it.
+  useEffect(() => {
+    loadFloor().catch(() => {});
+  }, []);
 
   // Deliberately NOT auto-focusing the first item on mount. An earlier
   // version called itemRefs.current[0]?.focus() here, and browsers'

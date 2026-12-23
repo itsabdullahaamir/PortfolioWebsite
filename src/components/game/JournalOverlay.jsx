@@ -58,7 +58,7 @@ export default function JournalOverlay({ game, episode, isRevealed, revealedCoun
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className={`font-body text-[11px] font-semibold uppercase tracking-[0.22em] ${mat.mutedText}`}>
+              <p className={`font-body text-[12px] font-semibold uppercase tracking-[0.22em] ${mat.mutedText}`}>
                 Episode {episode.number} · {episode.title}
               </p>
               <h2
@@ -93,7 +93,7 @@ export default function JournalOverlay({ game, episode, isRevealed, revealedCoun
                   className={`border-l-2 pl-3 ${open ? mat.accentBorder : mat.dimRule}`}
                 >
                   <p
-                    className={`font-body text-[10px] font-bold uppercase tracking-[0.14em] ${
+                    className={`font-body text-[12px] font-bold uppercase tracking-[0.14em] ${
                       open ? mat.subtleText : mat.mutedText
                     }`}
                   >
@@ -109,7 +109,7 @@ export default function JournalOverlay({ game, episode, isRevealed, revealedCoun
             })}
           </ol>
 
-          <p className={`mt-4 border-t pt-3 font-body text-[11px] ${mat.rule} ${mat.mutedText}`}>
+          <p className={`mt-4 border-t pt-3 font-body text-[12px] ${mat.rule} ${mat.mutedText}`}>
             Game paused. Press Esc or Close to keep playing.
           </p>
         </div>

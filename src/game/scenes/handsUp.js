@@ -14,7 +14,7 @@ const ROWS = [
 ];
 const TARGET = 12;
 const GIVE_UP_LIMIT = 6;
-const HAND_LIFE = 7.2;
+const HAND_LIFE_BASE = 7.2;
 const SEAT_COOLDOWN = 2.4;
 const BASE_POINTS = 100;
 const RUSH_AT = 9;
@@ -67,6 +67,8 @@ export function createHandsUp(config) {
   let keyHandler = null;
   let rand = rng(1);
   let colors = null;
+  let endless = false;
+  let handLife = HAND_LIFE_BASE;
 
   function selectSeat(seat) {
     selectedSeat = seat ? seat.index : -1;
@@ -179,6 +181,7 @@ export function createHandsUp(config) {
     hands.push({
       seat,
       age: 0,
+      life: handLife,
       seq: nextSeq,
       course: Math.floor(rand() * COURSE_LABELS.length),
       tutorial,
@@ -194,14 +197,18 @@ export function createHandsUp(config) {
     if (index >= 0) hands.splice(index, 1);
   }
 
+  function run() {
+    return {
+      score: Math.max(0, Math.round(score)),
+      stat: maxCombo >= 2 ? `${answered} answered, x${maxCombo} best` : `${answered} answered, ${gaveUp} gave up`,
+    };
+  }
+
   function finish(ctx, outcome) {
     if (finished) return;
     finished = true;
     hands = [];
-    const stat = maxCombo >= 2
-      ? `${answered} answered, ${gaveUp} gave up, x${maxCombo} best`
-      : `${answered} answered, ${gaveUp} gave up`;
-    ctx.emit('done', { outcome, stat, score: Math.max(0, Math.round(score)) });
+    ctx.emit('done', { outcome, ...run() });
     onDone(outcome);
   }
 
@@ -254,21 +261,23 @@ export function createHandsUp(config) {
     });
 
     revealBeats(ctx);
-    ctx.emit('progress', { value: clamp(answered / TARGET, 0, 1) });
+    ctx.emit('progress', { value: clamp(answered / TARGET, 0, 1), ...run() });
     if (!rushActive && answered >= RUSH_AT && answered < TARGET) {
       rushActive = true;
       rushFlash = RUSH_FLASH_TIME;
       ctx.sound?.('tick');
       ctx.shake?.(2.5, 150);
     }
-    if (answered >= TARGET) {
+    if (answered === TARGET) {
       ctx.sound?.('win');
-      finish(ctx, 'win');
+      endless = true;
+      gaveUp = 0;
+      ctx.emit('complete', run());
     }
   }
 
   function wrongCourse(ctx, hand) {
-    hand.age = Math.min(HAND_LIFE - 0.05, hand.age + HAND_LIFE * 0.4);
+    hand.age = Math.min(hand.life - 0.05, hand.age + hand.life * 0.4);
     hand.seat.frown = 0.75;
     combo = 0;
     popups.push({
@@ -314,7 +323,7 @@ export function createHandsUp(config) {
       size: 2.5,
     });
     ctx.shake?.(final ? 7 : 4, final ? 260 : 175);
-    if (final) finish(ctx, 'end');
+    if (final) finish(ctx, endless ? 'win' : 'end');
   }
 
   function stepSelection(delta, ctx) {
@@ -401,6 +410,8 @@ export function createHandsUp(config) {
       pendingCourse = -1;
       spawnTimer = 0.25;
       rand = rng(20261220);
+      endless = false;
+      handLife = HAND_LIFE_BASE;
       initKeyHandler(ctx);
       ctx.emit('progress', { value: 0 });
     },
@@ -427,18 +438,22 @@ export function createHandsUp(config) {
         seat.frown = Math.max(0, seat.frown - dt);
       }
       if (finished) return;
-      if (elapsed >= RUN_LIMIT) {
+      if (!endless && elapsed >= RUN_LIMIT) {
         finish(ctx, 'end');
         return;
       }
 
-      const ramp = clamp(Math.max(elapsed / 24, answered / 7), 0, 1);
+      // Past the last beat every six answers bring in a new, less patient class.
+      const level = endless ? 1 + Math.floor((answered - TARGET) / 6) : 0;
+      handLife = Math.max(2, HAND_LIFE_BASE * 0.94 ** level);
+
+      const ramp = endless ? 1 : clamp(Math.max(elapsed / 24, answered / 7), 0, 1);
       const ceiling = rushActive ? 7 : Math.round(lerp(HANDS_EARLY, HANDS_LATE, ramp));
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         if (hands.length < ceiling) {
           raiseHand();
-          const interval = lerp(SPAWN_EARLY, SPAWN_LATE, ramp) * (rushActive ? RUSH_SPAWN_MULT : 1);
+          const interval = lerp(SPAWN_EARLY, SPAWN_LATE, ramp) * (rushActive ? RUSH_SPAWN_MULT : 1) * Math.max(0.45, 0.95 ** level);
           spawnTimer = interval * (0.84 + rand() * 0.32);
         } else {
           spawnTimer = 0.24;
@@ -448,8 +463,8 @@ export function createHandsUp(config) {
       for (let i = hands.length - 1; i >= 0; i -= 1) {
         const hand = hands[i];
         hand.age += dt;
-        hand.wave += dt * lerp(3, 10, (hand.age / HAND_LIFE) ** 2);
-        if (hand.age >= HAND_LIFE) giveUp(ctx, hand);
+        hand.wave += dt * lerp(3, 10, (hand.age / hand.life) ** 2);
+        if (hand.age >= hand.life) giveUp(ctx, hand);
         if (finished) return;
       }
       ensureSelection();
@@ -685,7 +700,7 @@ function handDistanceSq(ctx, pointer, hand) {
 
 function drawRaisedArm(g, ctx, hand) {
   const { palette } = ctx;
-  const life = clamp(1 - hand.age / HAND_LIFE, 0, 1);
+  const life = clamp(1 - hand.age / hand.life, 0, 1);
   const raised = ctx.reducedMotion ? 1 : smooth(hand.age / 0.16);
   const p = raisedHandPoints(ctx, hand.seat, hand.wave, raised);
   const size = hand.seat.scale * 3;
@@ -725,7 +740,7 @@ function drawHandBadges(g, ctx, hands, selectedSeat) {
   const { palette } = ctx;
   for (const hand of hands.slice().sort((a, b) => a.seat.y - b.seat.y || a.seat.x - b.seat.x)) {
     const { seat } = hand;
-    const life = clamp(1 - hand.age / HAND_LIFE, 0, 1);
+    const life = clamp(1 - hand.age / hand.life, 0, 1);
     const point = raisedHandPoints(ctx, seat, hand.wave, 1).hand;
     const label = hand.tutorial ? 'ANY KEY' : COURSE_LABELS[hand.course];
     const width = hand.tutorial ? 68 : 40;
@@ -825,7 +840,7 @@ function drawHud(g, ctx, state) {
     align: 'left',
     tracking: 1,
   });
-  text(g, `${answered} / ${TARGET}`, W - 26, 34, {
+  text(g, answered >= TARGET ? `${answered}` : `${answered} / ${TARGET}`, W - 26, 34, {
     size: 18,
     face: DISPLAY,
     color: palette.bone,

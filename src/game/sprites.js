@@ -19,6 +19,7 @@ export const SHEETS = {
   dungeon: { src: 'sprites/kenney/dungeon.png', tile: 16, step: 16 }, // Tiny Dungeon, packed
   indoor: { src: 'sprites/kenney/indoor.png', tile: 16, step: 17 }, // Roguelike Indoor, 1px margin
   town: { src: 'sprites/kenney/town.png', tile: 16, step: 16 }, // Tiny Town, packed
+  hero: { src: 'sprites/player.png', tile: 16, step: 16 }, // the owner: rows down, up, left, right; 3 walk frames
   onebit: { src: 'sprites/kenney/onebit.png', tile: 16, step: 16 }, // 1-Bit Pack, colored, packed
 };
 
@@ -33,7 +34,7 @@ export const FRAMES = {
   doorDouble: ['dungeon', 10, 3, 2, 1],
   doorOpen: ['dungeon', 9, 1],
   // People (Tiny Dungeon). Front-facing only; flip horizontally for left.
-  player: ['dungeon', 1, 7],
+  player: ['hero', 0, 0],
   teacher: ['dungeon', 0, 7],
   student1: ['dungeon', 2, 7],
   student2: ['dungeon', 4, 7],
@@ -66,22 +67,30 @@ export const FRAMES = {
 };
 
 const cache = {};
+const loading = {};
 
 export function loadSheets() {
   if (typeof Image === 'undefined') return Promise.resolve(cache);
   return Promise.all(
     Object.entries(SHEETS).map(
-      ([name, s]) =>
-        cache[name] ||
-        new Promise((resolve) => {
+      ([name, s]) => {
+        if (cache[name]) return Promise.resolve(cache[name]);
+        if (loading[name]) return loading[name];
+        loading[name] = new Promise((resolve) => {
           const img = new Image();
           img.onload = () => {
             cache[name] = img;
+            delete loading[name];
             resolve(img);
           };
-          img.onerror = () => resolve(null);
+          img.onerror = () => {
+            delete loading[name];
+            resolve(null);
+          };
           img.src = BASE + s.src;
-        }),
+        });
+        return loading[name];
+      }
     ),
   ).then(() => cache);
 }
@@ -98,18 +107,20 @@ export function drawFrame(g, f, x, y, scale = 3, flip = false) {
   const img = cache[sheet];
   if (!img) return false;
   const s = SHEETS[sheet];
-  const sw = s.step * (wt - 1) + s.tile;
-  const sh = s.step * (ht - 1) + s.tile;
+
   const prev = g.imageSmoothingEnabled;
   g.imageSmoothingEnabled = false;
-  if (flip) {
-    g.save();
-    g.translate(x + sw * scale, y);
-    g.scale(-1, 1);
-    g.drawImage(img, col * s.step, row * s.step, sw, sh, 0, 0, sw * scale, sh * scale);
-    g.restore();
-  } else {
-    g.drawImage(img, col * s.step, row * s.step, sw, sh, x, y, sw * scale, sh * scale);
+
+  for (let j = 0; j < ht; j++) {
+    for (let i = 0; i < wt; i++) {
+      const srcX = (col + i) * s.step;
+      const srcY = (row + j) * s.step;
+      const drawI = flip ? (wt - 1 - i) : i;
+      const destX = x + drawI * s.tile * scale;
+      const destY = y + j * s.tile * scale;
+      
+      g.drawImage(img, srcX, srcY, s.tile, s.tile, destX, destY, s.tile * scale, s.tile * scale);
+    }
   }
   g.imageSmoothingEnabled = prev;
   return true;
@@ -119,5 +130,5 @@ export function drawFrame(g, f, x, y, scale = 3, flip = false) {
 export function spriteSize(name, scale = 3) {
   const [sheet, , , wt = 1, ht = 1] = Array.isArray(name) ? name : FRAMES[name];
   const s = SHEETS[sheet];
-  return { w: (s.step * (wt - 1) + s.tile) * scale, h: (s.step * (ht - 1) + s.tile) * scale };
+  return { w: wt * s.tile * scale, h: ht * s.tile * scale };
 }

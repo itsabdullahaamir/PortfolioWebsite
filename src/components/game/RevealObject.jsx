@@ -109,7 +109,7 @@ export default function RevealObject({
           className={`relative border-[3px] px-4 py-3 sm:px-5 sm:py-3.5 ${mat.className} ${mat.border}`}
           style={{ clipPath }}
         >
-          <p className={`font-body text-[11px] font-bold uppercase tracking-[0.16em] ${mat.subtleText}`}>
+          <p className={`font-body text-[12px] font-bold uppercase tracking-[0.16em] ${mat.subtleText}`}>
             {item.beat.label}
           </p>
           <p className="mt-1 font-body text-sm font-medium leading-snug">{item.beat.text}</p>

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "verify:scenes": "node scripts/verify-scenes.mjs",
     "verify:floor": "node scripts/verify-floor.mjs",
-    "verify:feel": "node scripts/verify-feel.mjs"
+    "verify:feel": "node scripts/verify-feel.mjs",
+    "resume:pdf": "node scripts/make-resume-pdf.mjs"
   },
   "dependencies": {
     "framer-motion": "^13.1.1",

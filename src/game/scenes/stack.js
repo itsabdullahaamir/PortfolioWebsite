@@ -23,8 +23,10 @@ import { drawSprite, loadSheets } from '../sprites.js';
  * - 300px foundation, 44px floors, 190px/s opening speed (+14 per floor).
  * - A 7px alignment window earns a perfect. The third consecutive perfect
  *   grows the new floor by 15% of foundation width, capped at 300px.
+ * - A floor is cut to exactly what it rests on, however thin. A perfect keeps
+ *   the full width of the floor below.
  * - Three complete misses end the run before all beats are revealed. After
- *   that, endless play ends on a complete miss or at the 60-floor ceiling.
+ *   that, play is endless and ends on the first complete miss.
  * - A 75s limit guarantees inactive runs terminate before endless mode.
  * - Score: 100 per placed floor; a perfect adds 50 plus 25 per prior
  *   consecutive perfect (capped at four); each growth adds 200.
@@ -38,7 +40,6 @@ const BLOCK_DEPTH = 10;
 const START_W = 300;
 const BASE_SPEED = 190;
 const SPEED_PER_FLOOR = 14;
-const MIN_W = 34;
 const PERFECT_PX = 7;
 const FAIL_LIMIT = 3;
 const RUN_LIMIT = 75;
@@ -46,7 +47,6 @@ const CAMERA_EASE = 4.5;
 const SKY_BANDS = 22;
 const SKY_STEPS = 33;
 const COMBO_GROWTH = START_W * 0.15;
-const MAX_TOWER_HEIGHT = 60;
 
 export function createStack(config) {
   const { beats = [], onDone = () => {} } = config;
@@ -254,24 +254,24 @@ export function createStack(config) {
         return;
       }
 
-      if (moving.x < left) {
+      const isPerfect = Math.abs(moving.x - below.x) <= Math.min(PERFECT_PX, below.w * 0.25);
+      if (!isPerfect && moving.x < left) {
         addFallingPiece(moving.x, blockTop, left - moving.x, dropSeed + 1, -2.1);
       }
-      if (moving.x + moving.w > right) {
+      if (!isPerfect && moving.x + moving.w > right) {
         addFallingPiece(right, blockTop, moving.x + moving.w - right, dropSeed + 2, 2.1);
       }
 
-      const isPerfect = Math.abs(moving.x - below.x) <= PERFECT_PX;
       const combo = isPerfect && streak >= 2;
-      let blockW = Math.max(MIN_W, overlap);
-      let blockX = left;
+      let blockW = isPerfect ? below.w : overlap;
+      let blockX = isPerfect ? below.x : left;
 
       score += 100;
       if (isPerfect) {
         score += 50 + Math.min(streak, 4) * 25;
         if (combo) {
-          blockW = Math.min(START_W, overlap + COMBO_GROWTH);
-          const center = left + overlap / 2;
+          blockW = Math.min(START_W, below.w + COMBO_GROWTH);
+          const center = below.x + below.w / 2;
           const foundationX = tower[0].x;
           blockX = clamp(center - blockW / 2, foundationX, foundationX + START_W - blockW);
           score += 200;
@@ -360,12 +360,11 @@ export function createStack(config) {
       }
 
       if (landed - 1 < total) ctx.emit('reveal', { index: landed - 1 });
-      ctx.emit('progress', { value: clamp(landed / total, 0, 1) });
-
-      if (landed >= MAX_TOWER_HEIGHT) {
+      const run = { score, stat: `${landed} floors stacked` };
+      ctx.emit('progress', { value: clamp(landed / total, 0, 1), ...run });
+      if (landed === total) {
         ctx.sound?.('win');
-        finish(ctx, 'win');
-        return;
+        ctx.emit('complete', run);
       }
       spawnBlock();
     },
@@ -600,7 +599,11 @@ function drawFloorBlock(g, palette, block, y, index, flash = 0, ghost = false, d
 
   g.strokeStyle = ghost ? rgba(palette.bone, 0.32) : rgba(palette.bone, 0.38);
   g.lineWidth = 1;
-  g.strokeRect(x, y, w, BLOCK_H);
+  if (w > 4) g.strokeRect(x, y, w, BLOCK_H);
+  else {
+    g.fillStyle = palette.bone;
+    g.fillRect(x, y, w, BLOCK_H);
+  }
   if (glow > 0) {
     g.strokeStyle = rgba(palette.bone, 0.42 + Math.sin(index + flash) * 0.12);
     g.lineWidth = 2;

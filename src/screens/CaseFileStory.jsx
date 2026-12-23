@@ -1,8 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
-import { getCaseFile } from '../data/caseFiles.js';
+import { caseFiles, getCaseFile } from '../data/caseFiles.js';
 import { useGameReducedMotion } from '../components/game/material.js';
 import ColdOpen from '../components/casefile/ColdOpen.jsx';
 import SpellCheckDemo from '../components/casefile/SpellCheckDemo.jsx';
+import VerdictDemo from '../components/casefile/VerdictDemo.jsx';
 import Pipeline from '../components/casefile/Pipeline.jsx';
 import { DecisionBoard, EvidenceTape, FileHeader, StampSheet } from '../components/casefile/Dossier.jsx';
 import { NAV_LINK, SECTION_LABEL, parseTypoNumbers } from '../components/casefile/shared.js';
@@ -29,6 +30,7 @@ export default function CaseFileStory() {
   }
 
   const nums = parseTypoNumbers(caseFile.coldOpen);
+  const next = caseFiles[(caseFiles.indexOf(caseFile) + 1) % caseFiles.length];
   const links = (
     <>
       <Link to={`/chapters/${caseFile.episodeId}`} className={NAV_LINK}>◂ Back to the episode</Link>
@@ -37,7 +39,14 @@ export default function CaseFileStory() {
   );
 
   return (
-    <main className="night-surface min-h-screen overflow-x-clip bg-ink text-bone">
+    <main
+      key={id}
+      className="night-surface min-h-screen overflow-x-clip bg-ink text-bone"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse at 18% 0%, color-mix(in oklab, var(--paper) 11%, transparent), transparent 38%), radial-gradient(ellipse at 88% 52%, color-mix(in oklab, var(--dusk) 32%, transparent), transparent 54%)',
+      }}
+    >
       {reduced ? null : <EvidenceTape />}
       <div className="mx-auto w-full max-w-5xl px-5 pb-16 sm:px-10">
         <nav aria-label="Case file navigation" className="flex flex-wrap items-center gap-x-6 gap-y-3 py-7 pr-32">
@@ -46,17 +55,24 @@ export default function CaseFileStory() {
 
         <FileHeader caseFile={caseFile} reduced={reduced} />
 
-        <ColdOpen lines={caseFile.coldOpen} reduced={reduced} />
+        <ColdOpen lines={caseFile.coldOpen} reduced={reduced} counter={caseFile.counter} />
 
-        <section aria-labelledby="case-problem" className="py-16">
-          <p className={SECTION_LABEL}>The problem</p>
+        <section
+          aria-labelledby="case-problem"
+          className="relative isolate py-16 text-ink before:absolute before:inset-y-0 before:left-1/2 before:z-[-1] before:w-screen before:-translate-x-1/2 before:bg-paper before:content-['']"
+        >
+          <p className={SECTION_LABEL} style={{ color: 'var(--ink)' }}>The problem</p>
           <h2 id="case-problem" className="sr-only">The problem</h2>
-          <p className="mt-4 max-w-3xl font-body text-xl leading-relaxed text-bone/90 sm:text-2xl sm:leading-snug">
+          <p className="mt-4 max-w-3xl font-body text-xl leading-relaxed text-ink/90 sm:text-2xl sm:leading-snug">
             {caseFile.problem}
           </p>
         </section>
 
-        {nums ? <SpellCheckDemo tagline={caseFile.tagline} previous={nums.small} typo={nums.big} /> : null}
+        {caseFile.demo?.kind === 'verdict' ? (
+          <VerdictDemo tagline={caseFile.tagline} demo={caseFile.demo} reduced={reduced} />
+        ) : nums ? (
+          <SpellCheckDemo tagline={caseFile.tagline} previous={nums.small} typo={nums.big} />
+        ) : null}
 
         <Pipeline nodes={caseFile.diagram} reduced={reduced} />
 
@@ -76,6 +92,9 @@ export default function CaseFileStory() {
 
         <footer className="mt-8 flex flex-wrap gap-x-6 gap-y-3 border-t border-bone/20 pt-6">
           {links}
+          <Link to={`/case/${next.id}`} className={NAV_LINK}>
+            Next case: {next.title} <span aria-hidden="true">▸</span>
+          </Link>
         </footer>
       </div>
     </main>

@@ -1,0 +1,88 @@
+/*
+  Five episode worlds on one skeleton. Each world only sets the variables
+  below (colours taken from its pixel room) plus its own surface and edge.
+*/
+[data-world] {
+  --ep-skin: #c98f68;
+  --ep-sky: #6fb7d6;
+  --ep-water: #4a90b8;
+  --ep-grass: #69a84f;
+  --ep-brick: #c9793f;
+  --ep-murk: #5b5a34;
+  background: var(--ep-a);
+  color: var(--ep-text);
+}
+[data-world='education'] { --ep-a: #1b2442; --ep-b: #7a3f22; --ep-c: #f0dfbb; --ep-text: #f7ead0; --ep-accent: #ffc45c; --ep-soft: #344170; }
+[data-world='teaching'] { --ep-a: #1f4d3c; --ep-b: #17382f; --ep-c: #84491d; --ep-text: #f4f0de; --ep-accent: #ffe07a; --ep-soft: #35705a; }
+[data-world='leadership'] { --ep-a: #7c1a1d; --ep-b: #3d0f16; --ep-c: #a8322a; --ep-text: #fff0d6; --ep-accent: #ffd166; --ep-soft: #97393a; }
+[data-world='competitions'] { --ep-a: #33234f; --ep-b: #1c1530; --ep-c: #5a2f63; --ep-text: #f3e9ff; --ep-accent: #ffd34d; --ep-soft: #533d7a; }
+[data-world='projects'] { --ep-a: #163a5f; --ep-b: #0f2238; --ep-c: #1d5a66; --ep-text: #e6f6ff; --ep-accent: #7ff0d8; --ep-soft: #2b5c86; }
+
+.ep-scene {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  isolation: isolate;
+  background-color: var(--ep-a);
+}
+.ep-scene:nth-of-type(3n + 2) { background-color: var(--ep-b); }
+.ep-scene:nth-of-type(3n) { background-color: var(--ep-c); }
+
+/* Each scene pins and the next one slides over it, if it fits the window. */
+@media (min-width: 1024px) and (min-height: 660px) {
+  .ep-stack > .ep-scene { position: sticky; top: 0; height: 100vh; }
+}
+
+.ep-surface, .ep-edge { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.ep-edge { inset: -18px 0 auto; height: 19px; z-index: 1; background: inherit; }
+
+/* Education: a notebook with a torn top. */
+[data-world='education'] .ep-surface { background-image: linear-gradient(90deg, transparent 5%, var(--ep-accent) 5% calc(5% + 2px), transparent calc(5% + 2px)), repeating-linear-gradient(transparent 0 38px, var(--ep-text) 38px 39px); opacity: .13; }
+[data-world='education'] .ep-scene:nth-of-type(3n) { --ep-text: #2a1c12; --ep-accent: #9c3a16; --ep-soft: #d9c08f; }
+[data-world='education'] .ep-edge { clip-path: polygon(0 60%, 6% 20%, 13% 70%, 21% 30%, 30% 80%, 39% 25%, 47% 65%, 56% 15%, 64% 70%, 73% 35%, 82% 80%, 91% 25%, 100% 60%, 100% 100%, 0 100%); }
+/* Teaching: chalk dust and a wooden ledge. */
+[data-world='teaching'] .ep-surface { background-image: radial-gradient(circle at 20% 30%, var(--ep-text), transparent 34%), radial-gradient(circle at 78% 72%, var(--ep-text), transparent 30%), repeating-linear-gradient(102deg, transparent 0 9px, var(--ep-text) 9px 10px); opacity: .055; }
+[data-world='teaching'] .ep-edge { background-color: #8a5637; border-top: 5px solid #c98d5b; }
+/* Leadership: curtain folds and a scalloped hem. */
+[data-world='leadership'] .ep-surface { background-image: repeating-linear-gradient(90deg, transparent 0 34px, var(--ink) 58px, transparent 84px); opacity: .3; }
+[data-world='leadership'] .ep-edge { height: 20px; background: radial-gradient(circle at 50% 100%, var(--ep-accent) 0 16px, transparent 17px) 0 0 / 40px 20px repeat-x; }
+/* Competitions: a scoreboard and pixel steps. */
+[data-world='competitions'] .ep-surface { background-image: radial-gradient(var(--ep-text) 1.4px, transparent 1.6px); background-size: 12px 12px; opacity: .13; }
+[data-world='competitions'] .ep-edge { background: conic-gradient(var(--ep-accent) 25%, var(--ink) 0 50%, var(--ep-accent) 0 75%, var(--ink) 0) 0 0 / 20px 20px; }
+/* Projects: a blueprint with a ruler edge. */
+[data-world='projects'] .ep-surface { background-image: linear-gradient(var(--ep-text) 1px, transparent 1px), linear-gradient(90deg, var(--ep-text) 1px, transparent 1px), linear-gradient(var(--ep-text) 1px, transparent 1px), linear-gradient(90deg, var(--ep-text) 1px, transparent 1px); background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px; opacity: .1; }
+[data-world='projects'] .ep-edge { background: repeating-linear-gradient(90deg, var(--ep-accent) 0 2px, transparent 2px 12px), linear-gradient(var(--ink), var(--ink)); }
+
+/* The header again, huge, drifting behind the scene. */
+.ep-ghost { position: absolute; z-index: -1; bottom: -0.12em; left: 0; white-space: nowrap; font-size: min(26vw, 44vh); line-height: 1; color: var(--ep-text); opacity: .07; pointer-events: none; }
+
+.ep-frame { border: 4px solid var(--ep-text); background: color-mix(in srgb, var(--ink) 34%, transparent); box-shadow: 10px 10px 0 color-mix(in srgb, var(--ink) 60%, transparent); }
+[data-world='education'] .ep-scene:nth-of-type(3n) .ep-frame { background: #fff6df; }
+.ep-button { border: 3px solid var(--ink); background: var(--ep-accent); color: var(--ink); box-shadow: 4px 4px 0 var(--ink); transition: transform 90ms, box-shadow 90ms; }
+[data-world='education'] .ep-scene:nth-of-type(3n) .ep-button { color: #fff6df; }
+.ep-button:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+.ep-button:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
+.ep-card { border: 3px solid var(--ink); background: var(--bone); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); transition: transform 140ms, background-color 140ms; }
+button.ep-card:hover { transform: translateY(-5px) rotate(-1deg); }
+.ep-card-open { background: var(--ep-accent); }
+[data-world='education'] .ep-scene:nth-of-type(3n) .ep-card-open { color: #fff6df; }
+.ep-cell { border: 2px solid color-mix(in srgb, var(--ep-text) 30%, transparent); background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.ep-node { border: 3px solid var(--ep-text); background: var(--ink); color: var(--bone); }
+.ep-node:hover { background: var(--shadow); }
+.ep-node-on { border: 3px solid var(--ink); background: var(--ep-accent); color: var(--ink); }
+.ep-tower { background: linear-gradient(var(--ep-text), var(--ep-text)) 25% 30% / 18% 18% no-repeat, linear-gradient(var(--ep-text), var(--ep-text)) 75% 65% / 18% 18% no-repeat, var(--ink); }
+.ep-range { appearance: none; height: 14px; border: 3px solid var(--ep-text); background: var(--ink); cursor: grab; }
+.ep-range::-webkit-slider-thumb { appearance: none; width: 26px; height: 34px; border: 3px solid var(--ink); background: var(--ep-accent); }
+.ep-range::-moz-range-thumb { width: 20px; height: 28px; border: 3px solid var(--ink); border-radius: 0; background: var(--ep-accent); }
+
+@keyframes ep-walk { from { background-position-x: 0; } to { background-position-x: calc(var(--w) * -3); } }
+.ep-walk { animation: ep-walk 480ms steps(3) infinite; }
+@keyframes ep-fall { from { transform: translate(0, 0) rotate(0); } to { transform: translate(var(--drift), 70vh) rotate(560deg); } }
+.ep-confetti { animation: ep-fall 2.2s ease-in both; }
+@keyframes ep-jump { 40% { transform: translateY(-64px); } }
+.ep-jump { animation: ep-jump 420ms cubic-bezier(.3, 0, .6, 1); }
+@keyframes ep-bump { 45% { transform: translateY(-12px); } }
+.ep-bump { animation: ep-bump 220ms 120ms; }
+@keyframes ep-coin { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-64px); } }
+.ep-coin { animation: ep-coin 520ms 150ms both; }

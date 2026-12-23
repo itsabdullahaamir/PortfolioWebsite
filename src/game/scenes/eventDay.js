@@ -7,13 +7,14 @@ import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
  * The room is built from the Kenney Tiny Dungeon and Roguelike Indoor
  * pixel sheets. Six stations can develop incidents; walk to one and hold
  * action to fix it, or send an idle volunteer to cover a different one.
- * The clock and reveal schedule are independent of player skill.
+ * The clock and reveal schedule are independent of player skill. After the
+ * first day the CV is complete and busier days follow until the mood runs out.
  */
 
 const DAY = 75;
 const PLAYER_SPEED = 168;
 const VOLUNTEER_SPEED = 92;
-const PLAYER_FIX_TIME = 0.72;
+const PLAYER_FIX_TIME = 0.95;
 const VOLUNTEER_FIX_TIME = 1.35;
 const REPAIR_RANGE = 38;
 const ACTOR_RADIUS = 6;
@@ -104,10 +105,6 @@ const FLOOR_FRAMES = [
 const STAGE_RUG = ['indoor', 16, 10, 3, 2];
 const SERVER_RACK = ['indoor', 14, 15, 1, 3];
 const SPONSOR_BOARD = ['indoor', 20, 12, 2, 1];
-
-function isControlTarget(target) {
-  return Boolean(target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea'));
-}
 
 function actorBlocked(x, y, radius = ACTOR_RADIUS) {
   if (x - radius < 20 || x + radius > 940 || y - radius < 66 || y + radius > 524) return true;
@@ -212,7 +209,8 @@ export function createEventDay(config) {
   let player;
   let volunteers = [];
   let incidents = [];
-  let elapsed = 0;
+  let elapsed = 0; // seconds into the current day
+  let day = 1;
   let mood = 100;
   let score = 0;
   let saves = 0;
@@ -322,7 +320,7 @@ export function createEventDay(config) {
     crowdCheer = 1.45;
     crowdSlump = 0;
     const station = STATIONS[incident.station];
-    makePop(station.stand.x, station.stand.y - 22, `+SAVED ${bonus}`, 'bone', 1.15);
+    makePop(station.stand.x, station.stand.y - 70, `SAVED + ${bonus}`, 'bone', 1.15);
     ctx.sound?.('pickup');
     ctx.hitstop?.(70);
     ctx.shake?.(2.2, 110);
@@ -407,10 +405,63 @@ export function createEventDay(config) {
     if (finished) return;
     revealThrough(ctx, total);
     finished = true;
-    const finalOutcome = mood > 0 && outcome === 'win' ? 'win' : 'end';
+    const finalOutcome = day > 1 ? 'win' : outcome;
     const finalScore = Math.max(0, Math.round(score + mood * 10));
-    ctx.emit('done', { outcome: finalOutcome, stat: `${saves} saves`, score: finalScore });
+    ctx.emit('done', { outcome: finalOutcome, stat: day > 1 ? `${saves} saves over ${day} days` : `${saves} saves`, score: finalScore });
     onDone(finalOutcome);
+  }
+
+  function nextDay(ctx) {
+    if (day === 1) {
+      revealThrough(ctx, total);
+      ctx.emit('complete', { score: Math.round(score + mood * 10), stat: `${saves} saves` });
+    }
+    day += 1;
+    elapsed = 0;
+    nextSpawnAt = 1.5;
+    networkMomentPlayed = false;
+    stationDarkUntil.fill(0);
+    mood = Math.min(100, mood + 25);
+    makePop(480, 250, `DAY ${day}`, 'bone', 2.2);
+  }
+
+  /** The one thing to watch while fixing: a big bar over whoever is doing it. */
+  function drawFixBar(g, ctx, x, y, progress, w, label) {
+    const { palette } = ctx;
+    const left = Math.round(clamp(x - w / 2, 28, 932 - w));
+    const h = w > 60 ? 16 : 10;
+    g.fillStyle = palette.ink;
+    g.fillRect(left - 4, y - 4, w + 8, h + 8);
+    g.fillStyle = palette.bone;
+    g.fillRect(left - 2, y - 2, w + 4, h + 4);
+    g.fillStyle = palette.ink;
+    g.fillRect(left, y, w, h);
+    g.fillStyle = palette.signal;
+    g.fillRect(left, y, Math.round(w * clamp(progress, 0, 1)), h);
+    if (label) {
+      text(g, label, left + w / 2, y + h / 2 + 1, {
+        size: 12, face: DISPLAY, color: palette.bone, align: 'center', baseline: 'middle',
+      });
+    }
+  }
+
+  function drawRepair(g, ctx) {
+    for (const volunteer of volunteers) {
+      if (volunteer.status === 'fixing') drawFixBar(g, ctx, volunteer.x, volunteer.y - 58, volunteer.progress / VOLUNTEER_FIX_TIME, 44);
+    }
+    if (repairProgress > 0) {
+      drawFixBar(g, ctx, player.x, player.y - 66, repairProgress / PLAYER_FIX_TIME, 104, 'FIXING');
+    } else if (nearestIncidentForPlayer()) {
+      const bob = ctx.reducedMotion ? 0 : Math.round(Math.sin(ctx.time * 6) * 2);
+      const left = Math.round(clamp(player.x - 66, 28, 800));
+      g.fillStyle = ctx.palette.ink;
+      g.fillRect(left - 2, player.y - 68 + bob, 136, 24);
+      g.fillStyle = ctx.palette.bone;
+      g.fillRect(left, player.y - 66 + bob, 132, 20);
+      text(g, 'HOLD SPACE TO FIX', left + 66, player.y - 55 + bob, {
+        size: 12, face: DISPLAY, color: ctx.palette.ink, align: 'center', baseline: 'middle',
+      });
+    }
   }
 
   function drawFloor(g, palette) {
@@ -585,9 +636,6 @@ export function createEventDay(config) {
       text(g, `${volunteer.id + 1}`, volunteer.x + 1, volunteer.y - 39, {
         size: 10, face: DISPLAY, color: ctx.palette.bone, align: 'center', baseline: 'middle',
       });
-      if (volunteer.status === 'fixing' && volunteer.progress > 0) {
-        drawRing(g, volunteer.x + 1, volunteer.y - 34, 17, volunteer.progress / VOLUNTEER_FIX_TIME, ctx.palette.signal, 3);
-      }
     }
   }
 
@@ -595,7 +643,9 @@ export function createEventDay(config) {
     const bob = !ctx.reducedMotion && player.walking ? Math.sin(ctx.time * 15) * 2 : 0;
     g.fillStyle = rgba(ctx.palette.ink, 0.52);
     g.fillRect(player.x - 13, player.y - 6, 26, 8);
-    if (!drawSprite(g, 'player', player.x - 16, player.y - 39 + bob, 2, player.facingLeft)) {
+    const frame = player.walking && !ctx.reducedMotion ? 1 + (Math.floor(ctx.time * 8) % 2) : 0;
+    const row = player.walking ? (player.facingLeft ? 2 : 3) : 0;
+    if (!drawFrame(g, ['hero', frame, row], player.x - 24, player.y - 46 + bob, 3)) {
       g.fillStyle = ctx.palette.paper;
       g.fillRect(player.x - 7, player.y - 32 + bob, 14, 14);
       g.fillStyle = ctx.palette.signal;
@@ -603,12 +653,6 @@ export function createEventDay(config) {
       g.fillStyle = ctx.palette.ink;
       g.fillRect(player.x - 8, player.y - 3, 6, 7);
       g.fillRect(player.x + 3, player.y - 3, 6, 7);
-    }
-    if (repairProgress > 0) {
-      drawRing(g, player.x, player.y - 40, 19, repairProgress / PLAYER_FIX_TIME, ctx.palette.signal, 3);
-      text(g, 'HOLD', player.x, player.y - 62, {
-        size: 10, face: DISPLAY, color: ctx.palette.bone, align: 'center', baseline: 'middle',
-      });
     }
   }
 
@@ -648,7 +692,7 @@ export function createEventDay(config) {
     g.stroke();
     drawRing(g, x, bubbleY - 4, 23, incident.remaining / incident.lifetime, danger ? ctx.palette.signal : ctx.palette.bone, 2);
     text(g, station.name, x, bubbleY + 21, {
-      size: 10, face: DISPLAY, color: ctx.palette.paper, align: 'center', baseline: 'middle', tracking: 0.4,
+      size: 11, face: DISPLAY, color: ctx.palette.paper, align: 'center', baseline: 'middle', tracking: 0.4,
     });
     if (incident.assignedVolunteer >= 0) {
       text(g, `V${incident.assignedVolunteer + 1}`, x + 42, bubbleY - 23, {
@@ -666,18 +710,18 @@ export function createEventDay(config) {
     g.fillRect(0, 0, 960, 62);
     g.fillStyle = rgba(ctx.palette.bone, 0.24);
     g.fillRect(24, 60, 912, 2);
-    text(g, 'EVENT DAY', 28, 31, {
+    text(g, day > 1 ? `DAY ${day}` : 'EVENT DAY', 28, 31, {
       size: 20, face: DISPLAY, color: ctx.palette.bone, baseline: 'middle', tracking: 1.1,
     });
     text(g, clock, 932, 29, {
       size: 20, face: DISPLAY, color: ctx.palette.paper, align: 'right', baseline: 'middle',
     });
     text(g, `SCORE ${score}`, 932, 49, {
-      size: 10, face: BODY, color: ctx.palette.bone, align: 'right', baseline: 'middle',
+      size: 12, face: BODY, color: ctx.palette.bone, align: 'right', baseline: 'middle',
     });
 
     text(g, 'MOOD', 273, 20, {
-      size: 10, face: DISPLAY, color: ctx.palette.paper, align: 'right', baseline: 'middle', tracking: 0.6,
+      size: 13, face: DISPLAY, color: ctx.palette.paper, align: 'right', baseline: 'middle', tracking: 0.6,
     });
     const x = 286;
     const y = 12;
@@ -689,11 +733,8 @@ export function createEventDay(config) {
     g.fillRect(x + 2, y + 2, Math.round((width - 4) * mood / 100), height - 4);
     g.fillStyle = rgba(ctx.palette.ink, 0.65);
     for (let i = 1; i < 10; i += 1) g.fillRect(x + (width / 10) * i, y, 2, height);
-    text(g, `V  SEND HELP  ·  ${saves} SAVED`, 286, 47, {
-      size: 10, face: BODY, color: ctx.palette.paper, baseline: 'middle',
-    });
-    text(g, '21:00', 870, 47, {
-      size: 10, face: BODY, color: ctx.palette.paper, align: 'right', baseline: 'middle',
+    text(g, `WALK TO A PROBLEM, HOLD SPACE  ·  V SENDS A VOLUNTEER  ·  ${saves} SAVED`, 286, 47, {
+      size: 13, face: BODY, color: ctx.palette.paper, baseline: 'middle',
     });
   }
 
@@ -740,6 +781,7 @@ export function createEventDay(config) {
     init(ctx) {
       loadSheets();
       elapsed = 0;
+      day = 1;
       mood = 100;
       score = 0;
       saves = 0;
@@ -798,7 +840,7 @@ export function createEventDay(config) {
         if (!ctx.reducedMotion) pop.y -= 25 * dt;
       }
       statusPops = statusPops.filter((pop) => pop.life > 0);
-      revealSchedule(ctx);
+      if (day === 1) revealSchedule(ctx);
 
       if (delegateRequested) {
         delegateRequested = false;
@@ -827,9 +869,9 @@ export function createEventDay(config) {
             break;
           }
         }
-        if (stationIndex !== undefined && incidents.length < 3) {
-          addIncident(stationIndex);
-          nextSpawnAt = elapsed + 4.7 + random() * 1.4;
+        if (stationIndex !== undefined && incidents.length < Math.min(5, 2 + day)) {
+          addIncident(stationIndex, Math.max(5, INCIDENT_LIFE - (day - 1) * 0.6));
+          nextSpawnAt = elapsed + (4.7 + random() * 1.4) * Math.max(0.4, 1.15 - day * 0.15);
         } else {
           nextSpawnAt = elapsed + 0.7;
         }
@@ -920,13 +962,13 @@ export function createEventDay(config) {
         return;
       }
       const progress = clamp(elapsed / DAY, 0, 1);
-      if (progress - lastProgress >= 0.01 || progress >= 1) {
+      if (day === 1 && (progress - lastProgress >= 0.01 || progress >= 1)) {
         ctx.emit('progress', { value: progress });
         lastProgress = progress;
       }
       if (elapsed >= DAY) {
         ctx.sound?.('win');
-        finish(ctx, 'win');
+        nextDay(ctx);
       }
     },
 
@@ -952,6 +994,7 @@ export function createEventDay(config) {
       drawVolunteers(g, ctx);
       drawPlayer(g, ctx);
       for (const incident of incidents) drawIncident(g, ctx, incident);
+      drawRepair(g, ctx);
       drawPops(g, ctx);
       drawHud(g, ctx);
 

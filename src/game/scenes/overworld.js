@@ -1,5 +1,6 @@
 import { BODY, clamp } from '../draw.js';
 import { alpha, mix } from '../palette.js';
+import { VW } from '../engine.js';
 import { drawFrame, drawSprite, loadSheets } from '../sprites.js';
 
 const ASSET_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
@@ -36,11 +37,16 @@ function loadPixelFonts() {
   return pixelFontsPromise;
 }
 
+/** Everything the first frame draws. Never rejects: each loader settles on failure. */
+export function preloadFloor() {
+  return Promise.all([loadSheets(), loadPlayerImage(), loadPixelFonts()]);
+}
+
 /**
  * THE FLOOR -- a small top-down room inside the title screen's lit window.
  *
- * The room is authored at 320x180, then enlarged three times with smoothing
- * disabled. Doors, the desk, pinboard and stairs are approached in-world;
+ * The room is authored in 480x270 units, then doubled with smoothing
+ * disabled. Doors, furniture and the ghost are approached in-world;
  * action opens a typed dialogue instead of navigating on contact.
  */
 
@@ -55,6 +61,15 @@ const PLAYER_R = 6;
 const INTERACT_RANGE = TILE;
 const DOOR_XS = [64, 152, 240, 328, 416];
 const DOOR_Y = 64;
+
+// Dialogue box geometry, full resolution (960x540), shared by the drawing
+// pass and the pointer hit test. One helper so both agree on what counts
+// as tapping "Open it", "Leave it", or just advancing the text.
+const DIALOGUE_PAD_X = 24;
+const DIALOGUE_PAD_Y = 12;
+const DIALOGUE_H = 200;
+const DIALOGUE_BORDER = 3;
+const DIALOGUE_TEXT_PAD = 24;
 const PLAYER_ROWS = { down: 0, up: 1, left: 2, right: 3 };
 const PLAYER_SPRITES = {
   down: [
@@ -89,11 +104,27 @@ const COLOR_KEYS = {
   s: 'shadow',
 };
 
+// Scenery: [frame, x, y, kind]. Solid, and each one has something to say in TALK.
+const CARPET = { x: 184, y: 166, w: 7, h: 3 };
 const DECOR = [
-  { sprite: 'bookshelf', x: 170, y: 104, bounds: { x: 170, y: 104, w: 33, h: 33 } },
-  { sprite: 'plant', x: 136, y: 204, bounds: { x: 136, y: 204, w: 16, h: 16 } },
-  { sprite: 'plant2', x: 424, y: 176, bounds: { x: 424, y: 176, w: 16, h: 16 } },
-];
+  [['indoor', 19, 17], 36, 176, 'shelf'],
+  [['indoor', 20, 17], 52, 176, 'shelf'],
+  [['indoor', 21, 17], 68, 176, 'shelf'],
+  [['indoor', 16, 0], 36, 236, 'plant'],
+  [['indoor', 17, 0], 428, 172, 'smallPlant'],
+  [['indoor', 20, 1], 352, 201, 'candles'],
+  [['indoor', 3, 0, 2, 1], 224, 182, 'table'],
+  [['indoor', 2, 2], 206, 184, 'chair'],
+  [['indoor', 3, 2], 258, 184, 'chair'],
+].map(([frame, x, y, kind]) => ({
+  frame, x, y, kind, bounds: { x, y, w: (frame[3] ?? 1) * TILE, h: (frame[4] ?? 1) * TILE },
+}));
+const WALL_PAINTING = [['indoor', 16, 12], 100, 45];
+
+// Wall pieces hang between the doors, so all three share this geometry.
+const onWall = (x, w, pitch) => ({
+  x, y: 58, bounds: { x: x - w / 2, y: 50, w, h: 20 }, stand: { x, y: 84 }, pitch,
+});
 
 const OBJECTS = {
   desk: {
@@ -101,9 +132,12 @@ const OBJECTS = {
     stand: { x: 100, y: 242 }, pitch: 165,
   },
   pinboard: {
-    x: 270, y: 160, bounds: { x: 242, y: 148, w: 56, h: 24 },
-    stand: { x: 270, y: 178 }, pitch: 235,
+    x: 328, y: 124, bounds: { x: 298, y: 114, w: 60, h: 22 },
+    stand: { x: 328, y: 152 }, pitch: 235,
   },
+  painting: onWall(108, 16, 260),
+  medals: onWall(284, 16, 250),
+  research: onWall(372, 32, 215),
   piano: {
     x: 310, y: 201, bounds: { x: 310, y: 201, w: 33, h: 16 },
     stand: { x: 326, y: 232 }, pitch: 275,
@@ -112,12 +146,47 @@ const OBJECTS = {
     x: 420, y: 230, bounds: { x: 398, y: 210, w: 44, h: 38 },
     stand: { x: 420, y: 254 }, pitch: 125,
   },
+  coffee: {
+    x: 408, y: 120, bounds: { x: 384, y: 112, w: 48, h: 16 },
+    stand: { x: 408, y: 142 }, pitch: 145,
+  },
+  ghost: {
+    x: 384, y: 164, bounds: { x: 376, y: 156, w: 16, h: 16 },
+    stand: { x: 384, y: 186 }, pitch: 384,
+  },
 };
 
-const CABINET = {
-  x: 60, y: 140, bounds: { x: 40, y: 126, w: 40, h: 28 },
-  stand: { x: 66, y: 140 }, pitch: 190,
+// These only talk: no choice row, no event.
+const TALK = {
+  ghost: ['Oh. Someone new.', 'Five doors up there. Each one is a game.', 'Not in the mood? Take the stairs. Everything is readable down there.'],
+  coffee: ['The pot is still warm.', 'It is always still warm.'],
+  medals: ['Four semester medals. Two gold, two silver.'],
+  painting: ['Two very small paintings of plants.', 'The real plant is not impressed.'],
+  shelf: ['Jars, lined up by height.', 'Somebody had a deadline that day.'],
+  plant: ['A plant that lives on lamplight.', 'It is doing better than most people who keep these hours.'],
+  smallPlant: ['The small plant.', 'It is trying its best.'],
+  candles: ['Five candles, one flame between them.', 'Budget cuts.'],
+  table: ['A round table, so nobody has to be at the head of it.'],
+  chair: ['A chair. Still warm.', 'You decide not to ask.'],
+  research: ['Disease cases on one side, weather on the other.', 'The question: do they move together across Pakistan?'],
 };
+// The mouse says one of these each time, then runs for it.
+const MOUSE_LINES = [
+  'Squeak.',
+  'You did not see me.',
+  'It is a mouse. Rat is a very strong word.',
+  'I am on a break. I have been on a break for some time.',
+  'Drop any crumbs? No? Then we are done here.',
+  'I run this floor. I just run it close to the wall.',
+];
+const MOUSE_Y = 251;
+const TITLES = {
+  mouse: 'The mouse', painting: 'The paintings', shelf: 'The shelf', plant: 'The plant', smallPlant: 'The small plant',
+  candles: 'The candles', table: 'The table', chair: 'The chair', ghost: 'The ghost', coffee: 'The coffee', medals: 'The medals', research: 'The research board',
+};
+
+// Dust in the lamplight: x, y, phase. Fixed, so the room looks the same each visit.
+const MOTES = Array.from({ length: 14 }, (_, i) => [60 + ((i * 97) % 360), 90 + ((i * 53) % 150), i * 1.7]);
 
 export function createOverworld(config) {
   const {
@@ -128,10 +197,25 @@ export function createOverworld(config) {
     onPrompt = () => {},
   } = config;
   const unlockIds = new Set(justUnlocked);
-  const caseFile = caseFiles[0];
   const spots = [
+    ...DECOR.map(({ kind, bounds }, index) => {
+      const x = bounds.x + bounds.w / 2;
+      const y = bounds.y + bounds.h / 2;
+      return { kind, id: index, x, y, bounds, stand: { x, y: kind === 'shelf' ? y - 16 : y + 16 }, pitch: 180 + index * 9 };
+    }),
     ...Object.entries(OBJECTS).map(([kind, value]) => ({ kind, ...value })),
-    ...(caseFile ? [{ kind: 'cabinet', caseFile, ...CABINET }] : []),
+    ...caseFiles.map((caseFile, index) => {
+      const cx = 62 + index * 64;
+      return {
+        kind: 'cabinet',
+        caseFile,
+        x: cx,
+        y: 128,
+        bounds: { x: cx - 9, y: 112, w: 18, h: 30 },
+        stand: { x: cx, y: 152 },
+        pitch: 190,
+      };
+    }),
     ...doors.map((door, index) => ({
       kind: 'door',
       door,
@@ -149,6 +233,7 @@ export function createOverworld(config) {
       pitch: 205 + index * 32,
     })),
   ];
+  const mouse = { kind: 'mouse', x: 0, y: MOUSE_Y, bounds: { x: 0, y: MOUSE_Y - 3, w: 8, h: 6 }, stand: { x: 0, y: 238 }, pitch: 620, dir: 1, mode: 'hidden', timer: 2, said: 0 };
   const targetDoor = spots.find((spot) => spot.kind === 'door' && spot.door.episodeId === startNear);
   const player = {
     x: targetDoor ? targetDoor.stand.x : 180,
@@ -181,15 +266,16 @@ export function createOverworld(config) {
   };
 
   function spotKey(spot) {
-    return spot ? `${spot.kind}:${spot.door?.episodeId ?? spot.kind}` : '';
+    return spot ? `${spot.kind}:${spot.caseFile?.id ?? spot.door?.episodeId ?? spot.id ?? spot.kind}` : '';
   }
 
   function payloadFor(spot) {
     if (!spot) return null;
     if (spot.kind === 'stairs') return { kind: 'stairs', title: 'The stairs', hint: 'Episode Explorer: every episode, unlocked' };
     if (spot.kind === 'desk') return { kind: 'desk', title: 'The desk' };
-    if (spot.kind === 'pinboard') return { kind: 'pinboard', title: 'The pinboard', hint: 'Identity systems and editorial design' };
+    if (spot.kind === 'pinboard') return { kind: 'pinboard', title: 'The design board', hint: 'Identity systems and editorial design' };
     if (spot.kind === 'piano') return { kind: 'piano', title: 'The piano' };
+    if (TITLES[spot.kind]) return { kind: spot.kind, title: TITLES[spot.kind] };
     if (spot.kind === 'cabinet') return { kind: 'cabinet', id: spot.caseFile.id, title: spot.caseFile.title };
     return {
       kind: 'door',
@@ -215,7 +301,8 @@ export function createOverworld(config) {
   }
 
   function openDialogue(spot, ctx) {
-    const lines = dialogueLines(spot);
+    setFocus(spot, ctx); // a tapped place may be just outside facing range
+    const lines = spot === mouse ? [MOUSE_LINES[mouse.said++ % MOUSE_LINES.length]] : dialogueLines(spot);
     dialogue = {
       spot,
       lines,
@@ -223,7 +310,9 @@ export function createOverworld(config) {
       shown: ctx.reducedMotion ? lines[0].length : 0,
       blipStep: 0,
       choice: 0,
-      hasChoice: spot.kind !== 'door' || spot.door.unlocked,
+      // Lower half of the view -> box at the top, otherwise at the bottom.
+      boxY: player.y > VIEW_H / 2 ? DIALOGUE_PAD_Y : ctx.H - DIALOGUE_PAD_Y - DIALOGUE_H,
+      hasChoice: !TITLES[spot.kind] && (spot.kind !== 'door' || spot.door.unlocked),
     };
     path = [];
     autoInteract = null;
@@ -237,6 +326,7 @@ export function createOverworld(config) {
   }
 
   function closeDialogue() {
+    if (dialogue?.spot === mouse) Object.assign(mouse, { mode: 'flee', dir: mouse.x < player.x ? -1 : 1 });
     dialogue = null;
   }
 
@@ -300,9 +390,18 @@ export function createOverworld(config) {
 
     const pointer = ctx.input.pointer;
     if (pointer.pressed) {
-      if (dialogue.hasChoice && dialogue.shown >= line.length && pointer.y / PIXEL_SCALE >= VIEW_H - 24) {
-        dialogue.choice = pointer.x / PIXEL_SCALE < VIEW_W / 2 ? 0 : 1;
-        chooseDialogue(ctx);
+      if (
+        dialogue.hasChoice &&
+        dialogue.shown >= line.length &&
+        dialogue.lineIndex === dialogue.lines.length - 1
+      ) {
+        const hit = dialogueChoiceHit(pointer.x, pointer.y, dialogue.boxY);
+        if (hit !== null) {
+          dialogue.choice = hit;
+          chooseDialogue(ctx);
+        } else {
+          advanceDialogue(ctx);
+        }
       } else {
         advanceDialogue(ctx);
       }
@@ -342,7 +441,30 @@ export function createOverworld(config) {
         best = spot;
       }
     }
+    if (!best && mouse.mode !== 'hidden' && mouse.mode !== 'flee' && Math.hypot(mouse.x - player.x, mouse.y - player.y) < 26) return mouse;
     return best;
+  }
+
+  /** Trots along the south wall, stops to stare when you come near, bolts after talking. */
+  function updateMouse(dt, reducedMotion) {
+    const near = Math.hypot(mouse.x - player.x, mouse.y - player.y) < 24;
+    mouse.timer -= dt;
+    if (reducedMotion) {
+      Object.assign(mouse, { mode: 'watch', x: 268 });
+    } else if (mouse.mode === 'hidden') {
+      if (mouse.timer > 0) return;
+      mouse.dir = -mouse.dir;
+      Object.assign(mouse, { mode: 'run', x: mouse.dir > 0 ? 40 : 440 });
+    } else if (mouse.mode === 'flee' || !(near || autoInteract === mouse)) {
+      if (mouse.mode !== 'flee') mouse.mode = 'run';
+      mouse.x += mouse.dir * dt * (mouse.mode === 'flee' ? 190 : 46);
+      if (mouse.x < 38 || mouse.x > 442) Object.assign(mouse, { mode: 'hidden', timer: 5 });
+    } else {
+      mouse.mode = 'watch';
+      if (near) mouse.dir = player.x < mouse.x ? -1 : 1;
+    }
+    mouse.bounds.x = mouse.x - 4;
+    mouse.stand.x = mouse.x;
   }
 
   function movePlayer(dx, dy) {
@@ -386,9 +508,9 @@ export function createOverworld(config) {
 
   function handlePointer(pointer, ctx) {
     const point = pointerWorldPoint(pointer);
-    const hit = spots
+    const hit = (mouse.mode === 'hidden' || mouse.mode === 'flee' ? spots : [...spots, mouse])
       .map((spot) => ({ spot, distance: Math.hypot(point.x - spot.x, point.y - spot.y) }))
-      .filter((entry) => entry.distance < 25)
+      .filter((entry) => entry.distance < (entry.spot === mouse ? 16 : 25))
       .sort((a, b) => a.distance - b.distance)[0];
     if (hit) {
       if (Math.hypot(hit.spot.stand.x - player.x, hit.spot.stand.y - player.y) <= INTERACT_RANGE) {
@@ -469,6 +591,7 @@ export function createOverworld(config) {
         return;
       }
 
+      updateMouse(dt, ctx.reducedMotion);
       const { input } = ctx;
       const pointerActivated = input.pointer.pressed;
       if (input.pointer.pressed) {
@@ -502,8 +625,7 @@ export function createOverworld(config) {
         }
       }
 
-      const next = nearestSpot();
-      setFocus(next, ctx);
+      if (!dialogue) setFocus(nearestSpot(), ctx);
       if (!pointerActivated && input.pressed('action') && focused) openDialogue(focused, ctx);
       xPressed = false;
     },
@@ -524,12 +646,14 @@ export function createOverworld(config) {
       roomCtx.translate(VIEW_W / 2 - camera.x, VIEW_H / 2 - camera.y);
       roomCtx.drawImage(mapCanvas, 0, 0);
       drawRoomObjects(roomCtx, ctx, spots, focused, unlocks, ctx.time);
+      if (mouse.mode !== 'hidden') drawMouse(roomCtx, mouse, ctx.time, palette);
       drawPlayer(roomCtx, player, palette, playerImage);
       drawNightTint(roomCtx, camera, palette);
       drawWarmLights(roomCtx, spots, unlocks, palette, ctx.time, ctx.reducedMotion);
+      if (!ctx.reducedMotion) drawAmbient(roomCtx, ctx.time, palette);
+      if (!dialogue) drawMarkers(roomCtx, spots, player, focused, ctx.time, palette, ctx.reducedMotion);
       if (focused && !dialogue) drawPrompt(roomCtx, focused, ctx.time, palette, ctx.reducedMotion);
       roomCtx.restore();
-      if (dialogue) drawDialogueFrame(roomCtx, palette);
 
       g.save();
       g.imageSmoothingEnabled = false;
@@ -550,10 +674,11 @@ export function createOverworld(config) {
 }
 
 function dialogueLines(spot) {
+  if (TALK[spot.kind]) return TALK[spot.kind];
   if (spot.kind === 'desk') return ['The desk. The whole resume, on one page.', 'Read it?'];
-  if (spot.kind === 'pinboard') return ['Pinned up: the design work.', 'Look closer?'];
+  if (spot.kind === 'pinboard') return ['The design board. Posters, cards and match graphics.', 'Look closer?'];
   if (spot.kind === 'piano') return ['The piano. Choose what plays through the room.', 'Open the music settings?'];
-  if (spot.kind === 'cabinet') return ['A filing cabinet. One drawer is labelled POKAYOKE.', 'Open the case file?'];
+  if (spot.kind === 'cabinet') return [`A filing cabinet. The drawer is labelled ${spot.caseFile.title}.`, 'Open the case file?'];
   if (spot.kind === 'stairs') return ['STAIRS. Episode Explorer, every episode.', 'Every episode, no doors.', 'Go down?'];
   if (!spot.door.unlocked) {
     const next = spot.door.number - 1;
@@ -569,7 +694,8 @@ function dialogueLines(spot) {
 function dialogueSpeaker(spot) {
   if (spot.kind === 'door') return spot.door.title;
   if (spot.kind === 'cabinet') return spot.caseFile.title;
-  return `THE ${spot.kind.toUpperCase()}`;
+  if (spot.kind === 'pinboard') return 'DESIGN BOARD';
+  return (TITLES[spot.kind] ?? `The ${spot.kind}`).toUpperCase();
 }
 
 function inputPressed(ctx, action) {
@@ -670,23 +796,30 @@ function drawStaticRoom(g, ctx) {
 
   drawCityWindowBand(g, palette);
 
-  g.fillStyle = palette.ink;
-  g.fillRect(32, 48, ROOM_W - 64, 2);
-  g.fillStyle = alpha(palette.bone, 0.18);
-  g.fillRect(32, 50, ROOM_W - 64, 1);
+  // The wall's face, so doors and frames hang on it instead of lying on the floor.
+  g.fillStyle = mix(palette.ink, palette.dusk, 0.85);
+  g.fillRect(32, 40, ROOM_W - 64, 30);
+  g.fillStyle = alpha(palette.bone, 0.07);
+  for (let x = 40; x < ROOM_W - 32; x += 8) g.fillRect(x, 42, 1, 22);
+  g.fillStyle = alpha(palette.bone, 0.3);
+  g.fillRect(32, 40, ROOM_W - 64, 1);
+  g.fillStyle = palette.shadow;
+  g.fillRect(32, 64, ROOM_W - 64, 6);
+  g.fillStyle = alpha(palette.bone, 0.3);
+  g.fillRect(32, 64, ROOM_W - 64, 1);
+  g.fillStyle = alpha(palette.ink, 0.45);
+  g.fillRect(32, 70, ROOM_W - 64, 4);
   g.fillRect(32, ROOM_H - 34, ROOM_W - 64, 2);
   g.fillRect(32, 48, 2, ROOM_H - 80);
   g.fillRect(ROOM_W - 34, 48, 2, ROOM_H - 80);
 
-  if (!drawSprite(g, 'rugRed', 214, 174, 1)) {
-    g.fillStyle = mix(palette.ink, palette.dusk, 0.28);
-    g.fillRect(164, 170, 142, 58);
-    g.fillStyle = alpha(palette.bone, 0.08);
-    g.fillRect(170, 176, 130, 46);
-    g.fillStyle = alpha(palette.bone, 0.12);
-    g.fillRect(180, 184, 110, 1);
-    g.fillRect(180, 213, 110, 1);
+  for (let row = 0; row < CARPET.h; row += 1) {
+    for (let col = 0; col < CARPET.w; col += 1) {
+      const frame = ['indoor', col === 0 ? 23 : col === CARPET.w - 1 ? 25 : 24, row === 0 ? 0 : 1];
+      drawFrame(g, frame, CARPET.x + col * TILE, CARPET.y + row * TILE, 1);
+    }
   }
+  drawFrame(g, ...WALL_PAINTING, 1);
 }
 
 function drawCityWindowBand(g, palette) {
@@ -726,17 +859,77 @@ function drawRoomObjects(g, ctx, spots, focused, unlocks, time) {
   for (const spot of spots) {
     if (spot.kind === 'door') drawDoor(g, spot, unlocks.get(spot.door.episodeId), palette);
   }
-  drawDecor(g);
+  for (const object of DECOR) drawFrame(g, object.frame, object.x, object.y, 1);
   drawDesk(g, OBJECTS.desk, palette, focused?.kind === 'desk', time, ctx.reducedMotion);
   drawPinboard(g, OBJECTS.pinboard, palette, focused?.kind === 'pinboard');
   drawPiano(g, OBJECTS.piano, palette, focused?.kind === 'piano');
-  const cabinet = spots.find((spot) => spot.kind === 'cabinet');
-  if (cabinet) drawCabinet(g, cabinet, palette, focused?.kind === 'cabinet');
+  for (const spot of spots) {
+    if (spot.kind === 'cabinet') drawCabinet(g, spot, palette, focused === spot);
+  }
+  drawMedals(g, OBJECTS.medals, palette);
+  drawResearch(g, OBJECTS.research, palette);
+  for (const [i, col] of [0, 8, 5].entries()) drawFrame(g, ['indoor', col, 13], 384 + i * TILE, 112, 1);
+  drawGhost(g, OBJECTS.ghost, palette, time, ctx.reducedMotion);
   drawStairs(g, OBJECTS.stairs, palette, focused?.kind === 'stairs');
 }
 
-function drawDecor(g) {
-  for (const object of DECOR) drawSprite(g, object.sprite, object.x, object.y, 1);
+function drawMedals(g, spot, palette) {
+  drawFrame(g, ['indoor', 19, 13], spot.x - 8, 45, 1);
+  for (let i = 0; i < 4; i += 1) {
+    g.fillStyle = i < 2 ? palette.paper : palette.bone;
+    g.fillRect(spot.x - 5 + (i % 2) * 6, 49 + (i >> 1) * 4, 3, 3);
+  }
+}
+
+function drawGhost(g, spot, palette, time, reducedMotion) {
+  g.fillStyle = alpha(palette.ink, 0.35);
+  g.fillRect(spot.x - 5, spot.y + 8, 10, 2);
+  const bob = reducedMotion ? 0 : Math.round(Math.sin(time * 2) * 2);
+  drawFrame(g, ['dungeon', 1, 10], spot.x - 8, spot.y - 10 + bob, 1);
+}
+
+function drawMouse(g, mouse, time, palette) {
+  const x = Math.round(mouse.x);
+  const nose = mouse.dir;
+  const step = mouse.mode !== 'watch' && Math.floor(time * 14) % 2;
+  g.fillStyle = alpha(palette.ink, 0.35);
+  g.fillRect(x - 5, MOUSE_Y + 3, 10, 1);
+  g.fillStyle = mix(palette.paper, palette.shadow, 0.35);
+  g.fillRect(x - 4, MOUSE_Y - 1 - step, 8, 4);
+  g.fillRect(x - 3, MOUSE_Y - 2 - step, 6, 1);
+  g.fillRect(x + (nose > 0 ? 3 : -5), MOUSE_Y - step, 2, 3);
+  g.fillStyle = palette.bone;
+  g.fillRect(x + nose * 2 - 1, MOUSE_Y - 4 - step, 2, 2);
+  g.fillRect(x - nose * 6 - 1, MOUSE_Y + 1, 4, 1);
+  g.fillStyle = palette.ink;
+  g.fillRect(x + nose * 3 - (nose > 0 ? 0 : 1), MOUSE_Y - step, 1, 1);
+}
+
+/** A small dot bobs over anything close enough to be worth a look. */
+function drawMarkers(g, spots, player, focused, time, palette, reducedMotion) {
+  for (const spot of spots) {
+    if (spot === focused) continue;
+    const { x, y, w, h } = spot.bounds;
+    if (Math.hypot(clamp(player.x, x, x + w) - player.x, clamp(player.y, y, y + h) - player.y) > TILE * 2) continue;
+    const bob = reducedMotion ? 0 : Math.round(Math.sin(time * 4 + spot.x) * 1.5);
+    const mx = Math.round(x + w / 2);
+    const my = Math.round(y - 5 + bob);
+    g.fillStyle = palette.ink;
+    g.fillRect(mx - 2, my - 2, 5, 5);
+    g.fillStyle = palette.bone;
+    g.fillRect(mx - 1, my - 1, 3, 3);
+  }
+}
+
+function drawAmbient(g, time, palette) {
+  for (const [x, y, phase] of MOTES) {
+    g.fillStyle = alpha(palette.bone, 0.12 + 0.12 * Math.sin(time * 0.9 + phase));
+    g.fillRect(Math.round(x + Math.sin(time * 0.3 + phase) * 8), Math.round(y - ((time * 2 + phase * 9) % 24)), 1, 1);
+  }
+  // Two office lights across the street go off now and then.
+  g.fillStyle = palette.ink;
+  if (Math.sin(time * 0.35) > 0.4) g.fillRect(49, 26, 2, 2);
+  if (Math.sin(time * 0.27 + 2) > 0.4) g.fillRect(289, 26, 2, 2);
 }
 
 function drawPiano(g, spot, palette, focused) {
@@ -746,13 +939,13 @@ function drawPiano(g, spot, palette, focused) {
 }
 
 function drawNightTint(g, camera, palette) {
-  g.fillStyle = alpha(palette.ink, 0.45);
+  g.fillStyle = alpha(palette.ink, 0.24);
   g.fillRect(camera.x - VIEW_W / 2, camera.y - VIEW_H / 2, VIEW_W, VIEW_H);
 }
 
 function drawWarmLights(g, spots, unlocks, palette, time, reducedMotion) {
   const flicker = reducedMotion ? 1 : 0.92 + (Math.sin(time * 2) + 1) * 0.04;
-  drawWarmPool(g, 111, 196, palette, flicker);
+  for (const [x, y] of [[104, 206], [240, 190], [328, 122], [408, 122], [334, 206]]) drawWarmPool(g, x, y, palette, flicker * 0.75, 2);
   for (const x of [100, 240, 380]) drawWarmPool(g, x, 20, palette, 0.72);
   for (const spot of spots) {
     if (spot.kind !== 'door') continue;
@@ -764,20 +957,20 @@ function drawWarmLights(g, spots, unlocks, palette, time, reducedMotion) {
   }
 }
 
-function drawWarmPool(g, x, y, palette, intensity) {
+function drawWarmPool(g, x, y, palette, intensity, size = 1) {
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = alpha(palette.paper, 0.035 * intensity);
   g.beginPath();
-  g.ellipse(x, y, 34, 15, 0, 0, Math.PI * 2);
+  g.ellipse(x, y, 34 * size, 15 * size, 0, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = alpha(palette.paper, 0.055 * intensity);
   g.beginPath();
-  g.ellipse(x, y, 22, 10, 0, 0, Math.PI * 2);
+  g.ellipse(x, y, 22 * size, 10 * size, 0, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = alpha(palette.paper, 0.1 * intensity);
   g.beginPath();
-  g.ellipse(x, y, 11, 5, 0, 0, Math.PI * 2);
+  g.ellipse(x, y, 11 * size, 5 * size, 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
 }
@@ -846,7 +1039,7 @@ function drawDesk(g, spot, palette, focused, time, reducedMotion) {
   const y = 207;
   const flicker = reducedMotion ? 0.02 : (Math.sin(time * 2) + 1) * 0.02;
   const chairReady = drawSprite(g, 'chair', x + 8, y + 14, 1);
-  const tableReady = drawSprite(g, 'tableWide', x + 7, y - 3, 1);
+  const tableReady = drawFrame(g, ['indoor', 0, 0, 3, 1], x, y - 3, 1);
   const candleReady = drawSprite(g, 'candle', x + 20, y - 14, 1);
   if (tableReady) {
     if (!chairReady) {
@@ -862,7 +1055,7 @@ function drawDesk(g, spot, palette, focused, time, reducedMotion) {
     }
     if (focused) {
       g.fillStyle = alpha(palette.bone, 0.32);
-      g.fillRect(x + 8, y - 1, 31, 1);
+      g.fillRect(x + 2, y - 1, 44, 1);
     }
     return;
   }
@@ -898,73 +1091,63 @@ function drawDesk(g, spot, palette, focused, time, reducedMotion) {
   g.fillRect(x + 36, y - 12, 1, 1);
 }
 
+// Pinned sheets: x, y, w, h, background, mark.
+const SHEETS = [
+  [-26, 0, 11, 14, 'signal', 'bone'], [-13, 1, 14, 9, 'bone', 'signal'], [3, 0, 9, 13, 'dusk', 'paper'],
+  [14, 1, 12, 8, 'paper', 'ink'], [-13, 12, 14, 7, 'ink', 'bone'], [14, 11, 12, 8, 'signal', 'paper'],
+];
+
+/** A standing board in the middle of the room, so nobody misses the design work. */
 function drawPinboard(g, spot, palette, focused) {
-  if (drawSprite(g, 'pinboard', spot.x - 16, spot.y - 8, 1)) {
-    if (focused) {
-      g.fillStyle = palette.signal;
-      g.fillRect(spot.x + 13, spot.y - 5, 2, 2);
-    }
-    return;
-  }
-  g.fillStyle = palette.ink;
-  g.fillRect(spot.x - 28, spot.y - 7, 56, 20);
+  const x = spot.x - 30;
+  const y = 110;
   g.fillStyle = palette.shadow;
-  g.fillRect(spot.x - 26, spot.y - 5, 52, 16);
-  const papers = [
-    { x: -20, y: -2, w: 12, h: 9, color: palette.bone },
-    { x: -5, y: -3, w: 13, h: 10, color: palette.paper },
-    { x: 11, y: -1, w: 11, h: 8, color: palette.dusk },
-  ];
-  for (const paper of papers) {
-    g.fillStyle = paper.color;
-    g.fillRect(spot.x + paper.x, spot.y + paper.y, paper.w, paper.h);
-    g.fillStyle = palette.ink;
-    g.fillRect(spot.x + paper.x + 2, spot.y + paper.y + 3, paper.w - 4, 1);
+  g.fillRect(x + 6, y + 24, 3, 7);
+  g.fillRect(x + 51, y + 24, 3, 7);
+  g.fillStyle = mix(palette.paper, palette.shadow, 0.45);
+  g.fillRect(x, y, 60, 25);
+  g.fillStyle = mix(palette.paper, palette.shadow, 0.72);
+  g.fillRect(x + 2, y + 2, 56, 21);
+  for (const [dx, dy, w, h, back, mark] of SHEETS) {
+    g.fillStyle = palette[back];
+    g.fillRect(spot.x + dx, y + 3 + dy, w, h);
+    g.fillStyle = palette[mark];
+    g.fillRect(spot.x + dx + 2, y + 5 + dy, w - 5, 2);
+    g.fillRect(spot.x + dx + 2, y + 8 + dy, Math.max(2, w - 8), 1);
   }
-  if (focused) {
-    g.fillStyle = palette.signal;
-    g.fillRect(spot.x + 19, spot.y - 2, 3, 2);
+  g.fillStyle = focused ? palette.bone : palette.paper;
+  g.fillRect(spot.x - 37, y - 13, 74, 11);
+  g.fillStyle = palette.ink;
+  g.font = `8px "KenPixel", ${BODY}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('DESIGN BOARD', spot.x, y - 7);
+  g.textAlign = 'left';
+}
+
+/** Two lines on one chart: cases and weather. */
+function drawResearch(g, spot, palette) {
+  drawFrame(g, ['indoor', 16, 14], spot.x - 16, 45, 1);
+  drawFrame(g, ['indoor', 18, 14], spot.x, 45, 1);
+  for (const [color, heights] of [['bone', [6, 4, 5, 2, 3, 0]], ['ink', [7, 6, 3, 4, 1, 2]]]) {
+    g.fillStyle = palette[color];
+    heights.forEach((h, i) => g.fillRect(spot.x - 11 + i * 4, 50 + h, 3, 1));
   }
 }
 
 function drawCabinet(g, spot, palette, focused) {
-  const x = spot.x - 20;
-  const y = spot.y - 14;
-  if (drawSprite(g, 'cabinetTall', spot.x - 16, spot.y - 16, 2)) {
-    if (focused) {
-      g.fillStyle = alpha(palette.bone, 0.35);
-      g.fillRect(spot.x - 12, spot.y + 4, 24, 2);
-    }
-    g.fillStyle = palette.bone;
-    g.font = `8px "KenPixel", ${BODY}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(spot.caseFile.title.slice(0, 12), Math.round(spot.x), Math.round(y - 4));
-    g.textAlign = 'left';
-    return;
+  const x = spot.x - 8;
+  drawFrame(g, ['indoor', 1, 17], x, 112, 1);
+  drawFrame(g, ['indoor', 1, 17], x, 126, 1);
+  if (focused) {
+    g.fillStyle = palette.signal;
+    g.fillRect(x, 111, 16, 1);
   }
-  g.fillStyle = palette.ink;
-  g.fillRect(x - 1, y - 1, 42, 30);
-  g.fillStyle = focused ? palette.paper : palette.dusk;
-  g.fillRect(x, y, 40, 28);
-  g.fillStyle = palette.shadow;
-  g.fillRect(x + 3, y + 3, 34, 21);
-  for (let drawer = 0; drawer < 3; drawer += 1) {
-    const drawerY = y + 4 + drawer * 7;
-    g.fillStyle = palette.dusk;
-    g.fillRect(x + 5, drawerY, 30, 5);
-    g.fillStyle = palette.bone;
-    g.fillRect(x + 8, drawerY + 1, 15, 1);
-    g.fillStyle = palette.shadow;
-    g.fillRect(x + 27, drawerY + 1, 4, 2);
-  }
-  g.fillStyle = palette.ink;
-  g.fillRect(x + 5, y + 25, 30, 2);
   g.fillStyle = palette.bone;
   g.font = `8px "KenPixel", ${BODY}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(spot.caseFile.title.slice(0, 12), Math.round(spot.x), Math.round(y - 4));
+  g.fillText(spot.caseFile.title, spot.x, 105);
   g.textAlign = 'left';
 }
 
@@ -1037,53 +1220,101 @@ function drawPrompt(g, spot, time, palette, reducedMotion) {
   g.textAlign = 'left';
 }
 
-function drawDialogueFrame(g, palette) {
-  const y = VIEW_H - 62;
-  g.fillStyle = palette.ink;
-  g.fillRect(6, y, VIEW_W - 12, 56);
-  g.strokeStyle = palette.bone;
-  g.lineWidth = 1.2;
-  g.strokeRect(7, y + 1, VIEW_W - 14, 54);
+function dialogueBox(boxY) {
+  const x = DIALOGUE_PAD_X;
+  const y = boxY;
+  const w = VW - DIALOGUE_PAD_X * 2;
+  const h = DIALOGUE_H;
+  const textX = x + DIALOGUE_TEXT_PAD;
+  const textMaxW = w - DIALOGUE_TEXT_PAD * 2;
+  const speakerY = y + DIALOGUE_TEXT_PAD;
+  const bodyY = speakerY + 28;
+  const choiceY = y + h - DIALOGUE_TEXT_PAD - 12;
+  return {
+    x,
+    y,
+    w,
+    h,
+    textX,
+    textMaxW,
+    speakerY,
+    bodyY,
+    choiceY,
+    openRect: { x: textX - 8, y: choiceY - 24, w: 260, h: 48 },
+    leaveRect: { x: textX + 280, y: choiceY - 24, w: 260, h: 48 },
+  };
+}
+
+/** Which choice area a pointer tap landed in, or null for "advance text". */
+function dialogueChoiceHit(x, y, boxY) {
+  const { openRect, leaveRect } = dialogueBox(boxY);
+  const inRect = (rect) =>
+    x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+  if (inRect(openRect)) return 0;
+  if (inRect(leaveRect)) return 1;
+  return null;
 }
 
 function drawDialogueText(g, dialogue, palette) {
-  const frameY = VIEW_H - 62;
-  const y = (frameY + 12) * PIXEL_SCALE;
-  const x = 15 * PIXEL_SCALE;
+  const { x, y, w, h, textX, textMaxW, speakerY, bodyY, choiceY } = dialogueBox(dialogue.boxY);
+  const { spot } = dialogue;
   const line = dialogue.lines[dialogue.lineIndex];
-  const visible = line.slice(0, Math.floor(dialogue.shown));
-  g.font = `32px "KenPixel High", ${BODY}`;
+  const shown = Math.floor(dialogue.shown);
+  const speaker = dialogueSpeaker(spot);
+
+  // Box fill with a 3px bone border inset inside it.
+  g.fillStyle = palette.ink;
+  g.fillRect(x, y, w, h);
+  g.fillStyle = palette.bone;
+  g.fillRect(x + DIALOGUE_BORDER, y + DIALOGUE_BORDER, w - DIALOGUE_BORDER * 2, DIALOGUE_BORDER);
+  g.fillRect(
+    x + DIALOGUE_BORDER,
+    y + h - DIALOGUE_BORDER * 2,
+    w - DIALOGUE_BORDER * 2,
+    DIALOGUE_BORDER,
+  );
+  g.fillRect(x, y + DIALOGUE_BORDER, DIALOGUE_BORDER, h - DIALOGUE_BORDER * 2);
+  g.fillRect(x + w - DIALOGUE_BORDER, y + DIALOGUE_BORDER, DIALOGUE_BORDER, h - DIALOGUE_BORDER * 2);
+
+  // Speaker at the top.
+  g.font = `24px "KenPixel", ${BODY}`;
   g.fillStyle = palette.bone;
   g.textBaseline = 'top';
-  const wrapped = wrapText(g, visible, (VIEW_W - 30) * PIXEL_SCALE);
-  const speaker = dialogueSpeaker(dialogue.spot);
-  g.font = `16px "KenPixel", ${BODY}`;
-  g.fillText(speaker, x, (frameY + 3) * PIXEL_SCALE);
+  g.fillText(speaker, textX, speakerY);
+
+  // Body: wrap computed from the FULL line, then revealed letter by letter,
+  // so words never jump rows while typing. Max 3 rows.
   g.font = `32px "KenPixel High", ${BODY}`;
-  wrapped.slice(0, 3).forEach((part, index) => g.fillText(part, x, y + index * 34));
+  const rows = wrapText(g, line, textMaxW).slice(0, 3);
+  let remaining = shown;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const take = Math.min(remaining, row.length);
+    if (take > 0) g.fillText(row.slice(0, take), textX, bodyY + i * 34);
+    remaining -= take;
+  }
 
   const complete = dialogue.shown >= line.length;
-  const choiceY = (VIEW_H - 12) * PIXEL_SCALE;
   if (complete && dialogue.hasChoice && dialogue.lineIndex === dialogue.lines.length - 1) {
-    g.font = `16px "KenPixel", ${BODY}`;
+    g.font = `24px "KenPixel", ${BODY}`;
     g.textBaseline = 'middle';
-    if (dialogue.choice === 0) drawChoiceArrow(g, 14 * PIXEL_SCALE, choiceY, palette);
+    if (dialogue.choice === 0) drawChoiceArrow(g, textX, choiceY, palette);
     g.fillStyle = dialogue.choice === 0 ? palette.bone : alpha(palette.bone, 0.58);
-    g.fillText('Open it', 20 * PIXEL_SCALE, choiceY);
-    if (dialogue.choice === 1) drawChoiceArrow(g, 128 * PIXEL_SCALE, choiceY, palette);
+    g.fillText('Open it', textX + 22, choiceY);
+    if (dialogue.choice === 1) drawChoiceArrow(g, textX + 280, choiceY, palette);
     g.fillStyle = dialogue.choice === 1 ? palette.bone : alpha(palette.bone, 0.58);
-    g.fillText('Leave it', 134 * PIXEL_SCALE, choiceY);
+    g.fillText('Leave it', textX + 302, choiceY);
     g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
-    g.fillText('Z / Enter', (VIEW_W - 14) * PIXEL_SCALE, choiceY);
+    g.fillText('Z / Enter', textX + textMaxW, choiceY);
     g.textAlign = 'left';
   } else {
     g.font = `16px "KenPixel", ${BODY}`;
     g.fillStyle = alpha(palette.bone, 0.6);
     g.textAlign = 'right';
     g.textBaseline = 'middle';
-    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', (VIEW_W - 14) * PIXEL_SCALE, (VIEW_H - 8) * PIXEL_SCALE);
+    g.fillText(complete ? 'Z / Enter' : 'Z finish · X skip', textX + textMaxW, choiceY);
     g.textAlign = 'left';
   }
 }

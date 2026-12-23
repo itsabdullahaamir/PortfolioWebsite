@@ -44,3 +44,7 @@ owns every word a player reads.
 ## Step 8 (20 Dec)
 
 New lazy route `/case/:id` (`screens/CaseFile.jsx`). As with every route, it went into `PageTransition.jsx`'s `ROUTE_DEPTHS` (depth 2) and `EscapeBack.jsx`'s `parentOf()` (to `/chapters/<episodeId>`).
+
+## 23 Dec
+
+`/case/:id` renders `screens/CaseFileStory.jsx`; `screens/CaseFile.jsx` is deleted.

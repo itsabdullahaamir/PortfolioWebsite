@@ -19,6 +19,55 @@ nothing may invent a fact. Copy can get more playful. The record can't.
 
 ---
 
+## Owner feedback, 23 Dec 2026 (built 23 Dec, links below)
+
+- [x] **FORTY-EIGHT HOURS:** "The level feels empty, else perfect!" Fill it.
+- [x] **Competitions room art:** the trophy comes over the face. Fix in `scripts/make-room-art.py`.
+- [x] **Episode pages:** "BLAND and BAD". Fun, interactive, Awwwards style, overkill; every page its own theme but clearly one family. (His screenshot: plain paper cards on striped bands.)
+- [x] **Resume:** when a visitor presses Download, ask which form they want, short or full.
+- [x] **Episode Menu:** the pixel rooms fix the vibe. "YES", "we are killing it". Leave its look alone.
+- [x] **Floor:** he could not find the design board; make it obvious. Everything in the room interactive, including the rat.
+- [ ] **Parwana:** he did write the system, but saying so is disrespectful to the team. Credit the others for some parts, without inventing who did what (their replies are still pending).
+- [x] **PokaYoke case file:** "Let it be!"
+- [x] **THE STACK:** a block resting on a sliver stays wide. It must be cut to the real overlap, "extremely thin".
+- [x] **All games endless.** Where the CV ends, offer "CV complete: end my game or keep playing" at the side; it fades after a while, and no answer means keep playing.
+- [x] **EVENT DAY:** progress while solving a problem is hard to see, above all on his own character.
+- [x] **RUN IT:** idea good, UI confusing about where to jump. (His screenshot: 16 runs, still on level 1.)
+- [x] **UI of the whole site:** improve it; the ideas and implementation are good.
+- [x] **CityMind:** "Trust the COMMITS." Settle ownership from git history, fix copy, then build the case file.
+- [x] **"What I'd change":** he trusts Claude to write it, from recorded facts only.
+- [x] **CHIP:** public page may give the idea and what he works on. Nothing confidential.
+- [x] **Delete the unused files:** yes. **Commit and push:** yes, after CityMind is settled.
+- [ ] **Title screen (`/`):** he asked which screen was meant. It is the opening screen with the name and main menu, not the Episode Menu. Ask again.
+
+---
+
+## Waiting on the owner (review links and answers)
+
+- [ ] **Built 23 Dec, please look:** the five episode pages (/chapters/education, teaching, leadership, competitions, projects), RUN IT, EVENT DAY and THE STACK (/play/projects, /play/leadership, /play/education), the floor's design board and mouse (/floor), CityMind and CHIP (/case/citymind, /case/chip), and the short resume (/plain, Download PDF).
+- [ ] **Voice-ledger project:** its name is gone from every current file, but old commits in the public git history still contain it. Removing it there means rewriting history, which needs his explicit yes.
+
+Links need the local dev server (Claude starts it). Say what you think of each
+one; Claude ticks it here.
+
+- [ ] **Episode Menu, "Five Rooms"**: http://localhost:5173/PortfolioWebsite/chapters . Do the pixel rooms fix the "images kill the vibe" problem? Do the cold-open lines read right?
+- [ ] **New Game room**: http://localhost:5173/PortfolioWebsite/floor . Talk to the ghost, coffee, medals and research board. Is the dialogue box fixed, and is the room full enough?
+- [ ] **Parwana case file (draft)**: http://localhost:5173/PortfolioWebsite/case/parwana . Check three claims: you wrote the whole system, you co-led the pitch, about three hours to build.
+- [ ] **PokaYoke case file (draft)**: http://localhost:5173/PortfolioWebsite/case/pokayoke . Is every line true?
+- [x] **CityMind ownership:** settled 23 Dec from git blame, as the owner asked. Abdullah: layout solver, road network, most of the risk model, simulation, AI-generated dashboard. Fatima: A* router, genetic algorithm. The two EPFL CVs in `profile/applications/` still say he wrote the router; he must decide what to do if they were sent.
+- [ ] **FORTY-EIGHT HOURS, new pixel art**: http://localhost:5173/PortfolioWebsite/play/competitions . Does it match the other games now?
+- [ ] **Episode pages**: http://localhost:5173/PortfolioWebsite/chapters/competitions (scroll to the end for the choice). Same page for `education`, `teaching`, `leadership`, `projects`.
+- [ ] **Plain resume and PDF**: http://localhost:5173/PortfolioWebsite/plain . Press Download PDF. It is 7 pages, the full record. Is that right for recruiters, or do you want a short one too?
+- [ ] **CHIP research case file**: may it go on a public page? It is funded research; check with Dr Arshad Islam if unsure.
+- [ ] **Title screen art (step 7)**: the step says "photoreal", but you disliked the photos. Pixel art like the rooms instead?
+- [ ] **Workers are nearly out**: `kilo auth login` would bring Kilo back. Copilot has hit its monthly limit.
+- [ ] **"What I'd change"**: two or three sentences each for PokaYoke and Parwana. Hidden until you write it.
+- [ ] **Are the games fun?** http://localhost:5173/PortfolioWebsite/play/education , `/play/teaching` , `/play/leadership` , `/play/competitions` , `/play/projects`
+- [ ] **Delete the unused files?** (stock photos: `public/explorer/`, `LayeredArt.jsx`, `scripts/make-explorer-art.py`; old art and page: `EpisodeArt.jsx`, `CaseFile.jsx`. Nothing uses them.)
+- [ ] **Push live?** Nothing since the 20 Dec round is committed.
+
+---
+
 ## Step 0: Decisions only you can make (block the steps marked ⛔)
 
 - [x] **0.1 Art source** — **DECIDED 20 Dec: (c), the mix.** ⛔ for steps 6 and 7. Claude can't paint, and this
@@ -143,14 +192,14 @@ a reason to retry.
 
 The owner played round 1. In flight now, workers per item, reviewed here:
 - [x] ESC goes back to the screen you came from; from a game it goes to the floor.
-- [ ] Settings gear + Now Playing badge stop covering screen content (floor header, the FORTY-EIGHT HOURS HUD).
-- [ ] Floor: real pixel sprites (Kenney CC0 packs) instead of code-drawn art, and a better bottom bar.
-- [ ] THE STACK: mouse-parallax background, background stays clean as the tower rises, endless mode after the record, 3 perfects in a row grow the block.
-- [ ] HANDS UP: keyboard no longer trivial (pick the hand AND the right course), pixel classroom.
-- [ ] EVENT DAY: complete redesign, "run the floor": walk to incidents, fix them, send volunteers.
-- [ ] RUN IT: 2.5D isometric city and Scratch-style drag-and-drop blocks.
-- [ ] PokaYoke case file rebuilt as a fun scroll-driven page (design agent).
-- [ ] **Still to do after this round:** the Episode Explorer and the episode pages need the same treatment (owner: "Episode Explorer improvement needed", "the case files for the levels are shite"); see Step 6. FORTY-EIGHT HOURS still uses code-drawn art.
+- [x] Settings gear + Now Playing badge stop covering screen content (floor header, the FORTY-EIGHT HOURS HUD).
+- [x] Floor: real pixel sprites (Kenney CC0 packs) instead of code-drawn art, and a better bottom bar.
+- [x] THE STACK: mouse-parallax background, background stays clean as the tower rises, endless mode after the record, 3 perfects in a row grow the block.
+- [x] HANDS UP: keyboard no longer trivial (pick the hand AND the right course), pixel classroom.
+- [x] EVENT DAY: complete redesign, "run the floor": walk to incidents, fix them, send volunteers.
+- [x] RUN IT: 2.5D isometric city and Scratch-style drag-and-drop blocks.
+- [x] PokaYoke case file rebuilt as a fun scroll-driven page (design agent).
+- [x] **Done 22 Dec:** the Episode Menu, the episode pages and FORTY-EIGHT HOURS got the same pixel treatment. Owner to review.
 
 ## Step 4: Settings and music as a proper game menu  (⛔ 0.3)
 
@@ -205,23 +254,23 @@ The owner played round 1. In flight now, workers per item, reviewed here:
 > lists. Make it read like Telltale, because people come here for fun, not
 > for the CV."
 
-- [ ] **Layered art** per episode (from step 0.1): 3–4 depth layers that
+- [x] **Layered art** per episode (built 20 Dec from Pexels photos; swap any photo by editing `scripts/make-explorer-art.py`) (from step 0.1): 3–4 depth layers that
       move against each other with the cursor (gyroscope on phones), a
       fixed subject with a contact shadow, and slow ambient motion (dust,
       flicker, rain) when the cursor is idle. Replaces `EpisodeArt.jsx`.
-- [ ] **Collapsing filmstrip** on desktop: a slim bar at rest that expands
+- [x] **Collapsing filmstrip** on desktop: a slim bar at rest that expands
       on hover or keyboard focus. Mobile stays as it is.
-- [ ] **Smoother and scrollable:** wheel / trackpad moves through episodes
+- [x] **Smoother and scrollable:** wheel / trackpad moves through episodes
       with momentum, and the transitions between episodes crossfade the art.
-- [ ] **Telltale-voice copy:** each episode gets a cold-open line and a
+- [ ] 🚧 **Telltale-voice copy** (live in `episodes.js`, owner reviewing in place): each episode gets a cold-open line and a
       "Previously on…" style hook in place of the contents line, e.g.
       *"313 people started that semester. One finished on top."* Built
       only from facts already in `episodes.js`, and you approve every line
       before it ships.
-- [ ] **The episode page itself** (`/chapters/:id`, the second screenshot):
-      panels get art strips, the "PLAY THIS EPISODE" button gets the
-      textured treatment from step 2, and choices feel like Telltale
-      choices (timer bar for show only, never blocking).
+- [x] **The episode page itself** (`/chapters/:id`), built 22 Dec: pixel-room
+      header, Play button in the game's own material, and a "What do you do
+      next?" choice at the end with a timer bar for show only.
+- [x] **Chapter images look poor:** replaced 22 Dec by the pixel rooms.
 - **Done when:** a single unique page height while hovering (the old
   layout-shift bug stays fixed), `--signal` used at most 3 times, and
   60fps parallax with no blur filters on the tiles.
@@ -246,10 +295,46 @@ The owner played round 1. In flight now, workers per item, reviewed here:
       Source: `profile/` facts only, and you check the draft.
       🚧 **PokaYoke built 20 Dec, waiting on your read** (`/case/pokayoke`).
       You also need to supply "what I'd change", which I will not write for you.
-      CityMind and CHIP come next.
-- [ ] **Plain resume, light touch:** a "Case studies" section linking those
+      Parwana built 22 Dec. CityMind and CHIP wait on answers at the top of this file.
+- [x] **Plain resume, light touch** (22 Dec): a "Case studies" section linking those
       pages, a real static PDF in `public/` alongside print, and tighter
       first-screen density. No change to its look.
+
+## Next round (owner, 22 Dec 2026): built 22 Dec, owner to review
+
+> *Your words, cleaned up:* the New Game area needs a Parwana page, a faster
+> load, a fuller room, a dialogue box that doesn't touch its edges, and an
+> Episode Menu that pops.
+
+- [x] **Parwana case file.** Page built 22 Dec as a DRAFT for the owner to
+      check, with its own cabinet on the floor. Make a page like PokaYoke (`/case/parwana`) and
+      add it to the New Game area as well (a filing cabinet on `/floor`, next
+      to the PokaYoke one). Source: `profile/` facts only, and the owner checks
+      the draft, as with PokaYoke. Parwana took 2nd at HackSummer'26 (see
+      `profile/competitions.md`); anything beyond that needs the owner's facts.
+- [x] **Slow load into New Game.** Done 22 Dec. Clicking NEW GAME shows black boundaries
+      first, then the textures pop in. Fix it: preload the floor's sprites and
+      tiles before the route shows, or hold the transition until they are ready
+      (a loading frame in the house style, not a blank black screen).
+- [x] **Populate the New Game room.** Done 22 Dec. Add more life to `/floor`: props, a few
+      more interactables with dialogue, and ambient detail. Every new object
+      must talk, and no new object may claim a fact that is not in `profile/`.
+- [x] **Dialogue box text touches the border.** Done 22 Dec. In the Undertale-style box on
+      `/floor`, the title and the choice row ("Z / ENTER") run into the
+      white frame (see the screenshot in the conversation of 22 Dec). Add
+      proper inner padding and check at 375px and 1280px. Verify by
+      screenshot, not by eye on a scaled canvas.
+- [x] **Episode Menu: make it pop and improve.** Done 22 Dec as "Five Rooms"
+      with pixel-art rooms instead of photos; the owner still has to see it.
+      This is `/chapters`, the
+      Episode Explorer. Owner and Claude work on it together, so bring
+      options to the owner before big changes. Ties into Step 6 (layered art,
+      Telltale-voice copy, the page strip).
+
+- [ ] **Parwana credits (waiting on the team).** The owner has asked Omamah
+      Masood, Huda Ali Murtaza and Kiran Vijay what each of them did. Until
+      they answer, `/case/parwana` lists them only as teammates. When they do:
+      record it in `profile/competitions.md` first, then `src/data/caseFiles.js`.
 
 ## Step 9: Second playtest
 

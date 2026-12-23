@@ -117,3 +117,17 @@
     transform: scaleY(1);
   }
 }
+
+/* "CV complete" card in the games: slides in, its bar shows when it leaves. */
+@keyframes complete-prompt-in {
+  from { transform: translateX(110%); }
+}
+@keyframes complete-prompt-bar {
+  to { transform: scaleX(0); }
+}
+.complete-prompt {
+  animation: complete-prompt-in 320ms ease-out;
+}
+.complete-prompt-bar {
+  animation: complete-prompt-bar linear forwards;
+}

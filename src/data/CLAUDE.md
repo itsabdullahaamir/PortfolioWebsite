@@ -183,3 +183,13 @@ New file. Exports `caseFiles` and `getCaseFile(id)`, the content behind `/case/:
 ## Round 3 (20 Dec): case file roles
 
 `caseFiles.js` `roles[]`: Ibtasaam's and Rayyan's lines expanded from the architecture record in `profile/competitions.md` (backend, ADK agent, evidence tools, reviewer, feedback loop, GCP deployment; the React console, the name and its thesis, repo host). Owner asked for it ("my groupmates did alot"). Abdullah's lines unchanged.
+
+## 22 Dec: Parwana in `caseFiles.js` (DRAFT)
+
+Second entry, `/case/parwana`. Facts come from the public repo's README, `core/rules.yaml` and `core/routing.yaml`, plus `profile/competitions.md`. Optional fields: `counter` (cold-open count-up) and `demo` (`kind: 'verdict'`). Teammates are listed only as teammates until they tell the owner what they did; `changes` is empty until the owner writes it. Say "team of four; he wrote the whole system", never "solo".
+
+## 23 Dec
+
+- `shortResume.js` (new): the one-page resume, read only by `scripts/make-resume-pdf.mjs`. Change it with `profile.js` when a fact changes.
+- `episodes.js`: every panel has an `exhibit`. CityMind's copy follows git blame.
+- `caseFiles.js`: four cases. CHIP stays at public level (idea and what he works on) and has `open: true`. Parwana's teammates are credited jointly until they reply with who did what.

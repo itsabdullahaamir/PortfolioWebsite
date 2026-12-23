@@ -18,6 +18,7 @@
 import { games } from '../src/data/games.js';
 import { createScene } from '../src/game/scenes/index.js';
 import { episodes } from '../src/data/episodes.js';
+import { buildLevel, shortestProgram } from '../src/game/scenes/runIt.js';
 
 const STEP = 1 / 60;
 const PALETTE = {
@@ -68,8 +69,9 @@ globalThis.document = {
 // Stubbing window here also verifies they tear those listeners down:
 // `openListeners` must be back to 0 after dispose().
 let openListeners = 0;
+let onKey = null;
 globalThis.window = {
-  addEventListener: () => { openListeners += 1; },
+  addEventListener: (type, fn) => { openListeners += 1; if (type === 'keydown') onKey = fn; },
   removeEventListener: () => { openListeners -= 1; },
   setTimeout: () => 0,
   clearTimeout: () => {},
@@ -192,9 +194,9 @@ for (const game of games) {
   // input it does not use is still a crash), and the best run is the one
   // scored, since only one of the three suits any given mechanic.
   const runs = {
-    pointer: drive(game, { seconds: 100, mode: 'pointer' }),
-    keys: drive(game, { seconds: 100, mode: 'keys' }),
-    hold: drive(game, { seconds: 100, mode: 'hold' }),
+    pointer: drive(game, { seconds: 180, mode: 'pointer' }),
+    keys: drive(game, { seconds: 180, mode: 'keys' }),
+    hold: drive(game, { seconds: 180, mode: 'hold' }),
   };
   const errored = Object.entries(runs).find(([, r]) => r.drawError);
   const best = Object.entries(runs).sort(
@@ -207,8 +209,8 @@ for (const game of games) {
   check('dispose() releases every listener it added', run.leaked === 0, `${run.leaked} left open`);
 
   const names = new Set(run.events.map((e) => e.name));
-  const unknown = [...names].filter((n) => !['reveal', 'progress', 'done'].includes(n));
-  check('emits only reveal/progress/done', unknown.length === 0, `unknown: ${unknown.join(', ')}`);
+  const unknown = [...names].filter((n) => !['reveal', 'progress', 'complete', 'done'].includes(n));
+  check('emits only reveal/progress/complete/done', unknown.length === 0, `unknown: ${unknown.join(', ')}`);
 
   const reveals = run.events.filter((e) => e.name === 'reveal').map((e) => e.data.index);
   check('reveals fire', reveals.length > 0, `0 reveals in any input mode`);
@@ -239,7 +241,15 @@ for (const game of games) {
   );
 
   const dones = run.events.filter((e) => e.name === 'done');
-  check('done fires exactly once', dones.length === 1, `${dones.length} done events`);
+  // Games are endless after 'complete', so such a run may outlast the harness.
+  for (const [mode, { events }] of Object.entries(runs)) {
+    const completes = events.filter((e) => e.name === 'complete').length;
+    const count = events.filter((e) => e.name === 'done').length;
+    check(`${mode}: ends once, or is still going after completing`, count === 1 || (count === 0 && completes === 1), `${count} done, ${completes} complete`);
+    const at = events.findIndex((e) => e.name === 'complete');
+    const seen = events.slice(0, at).filter((e) => e.name === 'reveal').length;
+    check(`${mode}: completes at most once, after every beat`, completes === 0 || (completes === 1 && seen === game.beats.length), `${completes} complete after ${seen}`);
+  }
   if (dones.length) {
     check("done outcome is 'win' or 'end'", ['win', 'end'].includes(dones[0].data?.outcome), JSON.stringify(dones[0].data));
   }
@@ -251,6 +261,28 @@ for (const game of games) {
     `min=${Math.min(...progress)} max=${Math.max(...progress)}`,
   );
   console.log('');
+}
+
+// RUN IT can be beaten: play the shortest answer to nine courses by keyboard.
+{
+  const { beats, kind } = games.find((g) => g.kind === 'runIt');
+  const events = [];
+  const input = makeInput();
+  const ctx = { W: 960, H: 540, time: 0, frame: 0, input, palette: PALETTE, reducedMotion: false, state: {}, sound: () => {}, emit: (name) => events.push(name) };
+  const scene = createScene(kind, { beats });
+  const press = (code) => { onKey({ code, preventDefault() {} }); scene.update(STEP, ctx); };
+  scene.init(ctx);
+  for (let course = 1; course <= beats.length + 1; course += 1) {
+    if (course > 1) {
+      press('Backspace');
+      for (const op of shortestProgram(buildLevel(course))) press(op ? 'Digit2' : 'Digit1');
+    }
+    press('Enter');
+    for (let i = 0; i < 60 * 8; i += 1) scene.update(STEP, ctx);
+  }
+  scene.dispose(ctx);
+  check('RUN IT: solving every course completes the CV once and keeps going',
+    events.filter((e) => e === 'reveal').length === beats.length && events.filter((e) => e === 'complete').length === 1 && !events.includes('done'), events.join(' '));
 }
 
 console.log(`${failures === 0 ? 'ALL PASSED' : `${failures} FAILURE(S)`}`);

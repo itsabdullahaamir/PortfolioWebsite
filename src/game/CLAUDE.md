@@ -152,3 +152,27 @@ The owner played round 1 and rejected the code-drawn art ("SVG feel"). New share
 
 - **Floor:** the player uses `public/sprites/player.png` (16x16 frames, rows down/up/left/right, 3 frames each; regenerate with `python scripts/make-player-sprite.py`, every grid row must be exactly 16 characters) so walking up shows the back. One clean plank tile, no scuffs. The piano is an interactable that emits `music`. Dialogue uses `KenPixel High` (32px body) and `KenPixel` loaded via `FontFace`; if those TTFs are ever replaced, run them through fontTools first, since Chrome rejected the shipped originals with a NetworkError.
 - **RUN IT:** route cells are numbered and edged, gaps are holes, walls are tall blocks, decorative city is pushed back; a failed block gets an outline and an x (HOP is no longer red); the runner falls or bumps before resetting; HUD on solid chips with level pips; status banner above the script panel; drag shows a ghost and an insertion line; textured tops, sides and code blocks from patterns built once in init. Copilot.
+
+## 22 Dec: the floor room filled in, supersedes earlier floor notes where they conflict
+
+- **Dialogue box:** drawn at full resolution, 200px tall, 24px of padding. `dialogueBox()` is the one source of geometry for drawing and tap hit tests. The box sits at the top when the player is in the lower half. Tapping "Open it" or "Leave it" picks it; tapping elsewhere advances.
+- **Room:** a wall face carries the doors, pinboard, medals and research board. A carpet lounge, coffee corner, shelves, one filing cabinet per entry in `caseFiles.js`, a ghost, a mouse and dust. `DECOR` entries are solid; `OBJECTS` are solid and interactable.
+- **Talk-only objects** (`TALK`: ghost, coffee, medals, research) have no choice row and emit nothing. Their lines may only state facts from `profile/`.
+- **Preload:** `preloadFloor()` resolves when sheets, player and fonts have settled; `src/lib/loadFloor.js` awaits it.
+- **Sprites:** multi-tile frames are drawn tile by tile, which removed the dark seams from the 1px-margin sheet.
+- **Test:** `verify:floor` also taps every place from the spawn, which proves each is reachable, and checks what each emits. Cabinet n sits at x = 62 + 64n, so a fifth case file would need a new spot.
+- **Who did what:** OpenCode did the sprite fix, and its stub rewrite of the scene was thrown away. Kilo did the dialogue box and cabinet logic before its free limit. Claude did the rest.
+
+## 22 Dec: FORTY-EIGHT HOURS in pixel art
+
+All drawing except the HUD and score popups moved from `fortyEight.js` to `scenes/fortyEightArt.js` (4px grid, `fillRect` only, the floor's `player.png`). Mechanics, collision geometry and the first-place finish are unchanged: gap edges are drawn at their exact positions, never snapped. First draft by a free worker through OpenCode, whose run ended in an error; Claude rewrote the sky, buildings, bug and lettering. `palette.js` `mix()` now returns hex, as its comment always said. It used to return `rgb()`, so a nested `mix(mix())` silently came out from black; that also corrected THE STACK's sky.
+
+## 23 Dec: endless games, clearer EVENT DAY and RUN IT, a busier floor
+
+- **`complete` event (scene contract):** a scene emits `complete` once with `{ score, stat }` when every beat is revealed, then keeps running. `done` still ends the run.
+- **THE STACK:** the block is cut to the exact overlap, however thin. **HANDS UP**, **FORTY-EIGHT HOURS:** endless after the record.
+- **EVENT DAY:** a labelled FIXING bar over the player and a small one over volunteers, a HOLD SPACE TO FIX prompt in range, then busier days until the mood runs out.
+- **RUN IT:** the road is solid and bright with empty lanes beside it, obstacles say HOP IT, a dotted guide shows where each block lands, and the banner explains the problem in words. Time replaces the run budget and each course adds 20s. After course 8 the guide is gone. `tracePath()` is the one source for the guide, the banner and the failure text.
+- **Floor:** a standing design board at (328, 124); every object talks; the mouse runs, stops near you and flees after talking.
+- `FRAMES.player` is now the owner's sprite (`hero` sheet, `player.png`) in every game.
+- `verify:scenes` drives each mode for 180s because RUN IT lasts longer.

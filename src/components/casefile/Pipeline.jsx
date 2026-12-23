@@ -13,12 +13,12 @@ function Findings({ stage, reduced }) {
   const showUnbacked = stage < 3;
   return (
     <div className="mt-6 border border-bone/25 p-4">
-      <p className="font-body text-[10px] font-bold uppercase tracking-[0.24em] text-bone/45">
+      <p className="font-body text-[12px] font-bold uppercase tracking-[0.24em] text-bone/45">
         Illustration · findings carried with the record
       </p>
       <ul className="mt-3 space-y-2 font-body text-sm">
         <li className="flex flex-wrap items-center gap-2">
-          <span className="border border-bone/60 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em]">High</span>
+          <span className="border border-signal bg-signal px-1.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.18em] text-bone">High</span>
           <span>Finding with tool evidence (range check)</span>
           {stage >= 2 ? <span className="text-bone/55">· kept</span> : null}
         </li>
@@ -30,9 +30,9 @@ function Findings({ stage, reduced }) {
               transition={{ duration: 0.45 }}
               className={`flex flex-wrap items-center gap-2 ${stage === 2 ? 'text-bone/50 line-through decoration-2' : ''}`}
             >
-              <span className="border border-bone/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em]">?</span>
+              <span className="border border-bone/40 px-1.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.18em]">?</span>
               <span>Finding with no evidence behind it</span>
-              {stage === 2 ? <span className="no-underline">· dropped by the reviewer</span> : null}
+              {stage === 2 ? <span className="no-underline text-paper">· dropped by the reviewer</span> : null}
             </motion.li>
           ) : null}
         </AnimatePresence>
@@ -53,10 +53,10 @@ function stageFor(nodes, index) {
 function PipelineList({ nodes, reduced }) {
   const reviewer = nodes.findIndex((n) => n.id === 'reviewer');
   return (
-    <ol className="mt-8 border-l-2 border-bone/25">
+    <ol className="mt-8 border-l-2 border-bone/35">
       {nodes.map((node, i) => (
         <li key={node.id} className="relative pb-8 pl-6 last:pb-0">
-          <span aria-hidden="true" className="absolute -left-[7px] top-1 h-3 w-3 border-2 border-bone bg-ink" />
+          <span aria-hidden="true" className={`absolute -left-[7px] top-1 h-3 w-3 border-2 ${i % 2 ? 'border-paper bg-dusk' : 'border-bone bg-shadow'}`} />
           <h3 className="font-display text-base uppercase">{node.label}</h3>
           <p className="mt-1 font-body text-xs uppercase tracking-[0.14em] text-bone/55">{node.sub}</p>
           <p className="mt-3 max-w-2xl font-body text-sm leading-relaxed text-bone/85">{node.detail}</p>
@@ -99,7 +99,15 @@ export default function Pipeline({ nodes, reduced }) {
 
   if (!pinned) {
     return (
-      <section ref={wrapRef} aria-labelledby="case-architecture" className="py-16">
+      <section
+        ref={wrapRef}
+        aria-labelledby="case-architecture"
+        className="relative isolate py-16 before:absolute before:inset-y-0 before:left-1/2 before:z-[-1] before:w-screen before:-translate-x-1/2 before:bg-dusk before:content-['']"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(0deg, color-mix(in oklab, var(--bone) 5%, transparent) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, color-mix(in oklab, var(--bone) 5%, transparent) 0 1px, transparent 1px 28px)',
+        }}
+      >
         {heading}
         <PipelineList nodes={nodes} reduced={reduced} />
       </section>
@@ -113,8 +121,12 @@ export default function Pipeline({ nodes, reduced }) {
     <section
       ref={wrapRef}
       aria-labelledby="case-architecture"
-      className="relative"
-      style={{ height: `${nodes.length * 70 + 100}vh` }}
+      className="relative isolate before:absolute before:inset-y-0 before:left-1/2 before:z-[-1] before:w-screen before:-translate-x-1/2 before:bg-dusk before:content-['']"
+      style={{
+        height: `${nodes.length * 70 + 100}vh`,
+        backgroundImage:
+          'repeating-linear-gradient(0deg, color-mix(in oklab, var(--bone) 5%, transparent) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, color-mix(in oklab, var(--bone) 5%, transparent) 0 1px, transparent 1px 28px)',
+      }}
     >
       <div className="sticky top-0 flex h-screen flex-col justify-center py-12">
         {heading}
@@ -124,7 +136,7 @@ export default function Pipeline({ nodes, reduced }) {
             <span aria-hidden="true" className="absolute bottom-5 left-[11px] top-5 w-0.5 bg-bone/20" />
             <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-0 top-5">
               <motion.span
-                className="absolute left-[3px] h-[18px] w-[18px] -translate-y-1/2 rotate-45 border-2 border-ink bg-paper"
+                className="absolute left-[3px] h-[18px] w-[18px] -translate-y-1/2 rotate-45 border-2 border-shadow bg-paper"
                 animate={{ top: `${tokenTop}%` }}
                 transition={{ type: 'spring', stiffness: 220, damping: 24 }}
               />
@@ -145,14 +157,14 @@ export default function Pipeline({ nodes, reduced }) {
                       jumpTo(next);
                     }}
                     className={`group flex w-full items-center gap-4 py-1.5 pl-8 text-left transition-colors ${
-                      i === active ? 'text-bone' : i < active ? 'text-bone/55' : 'text-bone/35 hover:text-bone/70'
+                      i === active ? 'bg-paper text-ink' : i < active ? 'text-bone/70' : 'text-bone/45 hover:text-bone/80'
                     }`}
                   >
                     <span className="min-w-0">
                       <span className={`block font-display uppercase leading-tight ${i === active ? 'text-base' : 'text-sm'}`}>
                         {n.label}
                       </span>
-                      <span className="block font-body text-[11px] tracking-[0.06em]">{n.sub}</span>
+                      <span className="block font-body text-[12px] tracking-[0.06em]">{n.sub}</span>
                     </span>
                   </button>
                 </li>
@@ -168,9 +180,9 @@ export default function Pipeline({ nodes, reduced }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -14 }}
                 transition={{ duration: 0.25 }}
-                className="border-l-4 border-signal pl-7"
+                className="border-l-4 border-paper pl-7"
               >
-                <p className="font-body text-[11px] font-bold uppercase tracking-[0.28em] text-bone/45">
+                <p className="font-body text-[12px] font-bold uppercase tracking-[0.28em] text-bone/45">
                   Step {String(active + 1).padStart(2, '0')} of {String(nodes.length).padStart(2, '0')}
                 </p>
                 <h3 className="mt-2 font-display text-2xl uppercase leading-none">{node.label}</h3>

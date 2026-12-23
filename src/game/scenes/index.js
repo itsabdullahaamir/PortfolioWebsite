@@ -25,6 +25,10 @@ import { createRunIt } from './runIt.js';
  * EVENTS a scene emits through ctx.emit (see Play.jsx for the receiver):
  *   'reveal'   { index }            exactly once per beat, in order
  *   'progress' { value }            0..1, whenever it changes
+ *   'complete' { score, stat }      once, after the last beat. The game then
+ *                                   runs on with no clock until the player
+ *                                   fails; Play.jsx offers to end it. From
+ *                                   here 'progress' also carries score, stat.
  *   'done'     { outcome, stat }    once. outcome is 'win' | 'end'.
  *
  * There is deliberately no 'lose' outcome. A run that ends early still

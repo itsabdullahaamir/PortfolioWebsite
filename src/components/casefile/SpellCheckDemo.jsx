@@ -9,12 +9,15 @@ export default function SpellCheckDemo({ tagline, previous, typo }) {
   const numeric = /^\d+(\.\d+)?$/.test(value.replace(/[$,\s]/g, ''));
 
   return (
-    <section aria-labelledby="case-demo" className="py-16">
+    <section
+      aria-labelledby="case-demo"
+      className="relative isolate py-16 before:absolute before:inset-y-0 before:left-1/2 before:z-[-1] before:w-screen before:-translate-x-1/2 before:bg-shadow before:content-['']"
+    >
       <p className={SECTION_LABEL}>Exhibit B</p>
       <h2 id="case-demo" className="mt-2 font-display text-xl uppercase sm:text-2xl">{tagline}</h2>
 
       <div className="material-paper mt-6 max-w-2xl border-2 border-ink p-5 text-ink shadow-[6px_6px_0_var(--shadow)] sm:p-7">
-        <p className="font-body text-[11px] font-bold uppercase tracking-[0.24em] text-ink/55">
+        <p className="font-body text-[12px] font-bold uppercase tracking-[0.24em] text-ink/55">
           Illustration, not the real product
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -51,7 +54,7 @@ export default function SpellCheckDemo({ tagline, previous, typo }) {
 
         <div id={`${inputId}-result`} aria-live="polite" className="mt-4 flex flex-wrap items-center gap-3 border-t border-ink/20 pt-4">
           <span
-            className={`border-2 px-2 py-0.5 font-body text-[11px] font-bold uppercase tracking-[0.2em] ${
+            className={`border-2 px-2 py-0.5 font-body text-[12px] font-bold uppercase tracking-[0.2em] ${
               result.severity === 'High'
                 ? 'border-signal bg-signal text-bone'
                 : result.severity

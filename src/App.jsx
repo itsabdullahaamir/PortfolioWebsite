@@ -15,12 +15,19 @@ import ChapterSelect from './screens/ChapterSelect.jsx';
 import EpisodeView from './screens/EpisodeView.jsx';
 import PlainResume from './screens/PlainResume.jsx';
 import DesignGallery from './screens/DesignGallery.jsx';
+import { loadFloor } from './lib/loadFloor.js';
 // The game surface is split out of the main bundle: a visitor who only reads
 // the resume never downloads the canvas engine or the five scenes.
-const Floor = lazy(() => import('./screens/Floor.jsx'));
+const Floor = lazy(loadFloor);
 const Play = lazy(() => import('./screens/Play.jsx'));
 const CaseFile = lazy(() => import('./screens/CaseFileStory.jsx'));
-const gameFallback = <main className="game-surface min-h-screen bg-ink" />;
+const gameFallback = (
+  <main className="game-surface flex min-h-screen items-center justify-center bg-ink">
+    <p role="status" className="animate-pulse font-display text-base uppercase tracking-[0.2em] text-bone/70">
+      Loading
+    </p>
+  </main>
+);
 
 /**
  * Route-change transition. `TitleScreen`/`ChapterSelect`/`EpisodeView`/
