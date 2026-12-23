@@ -81,7 +81,7 @@ export default function TitleReveal({ onDone, reducedMotion }) {
         <span className="font-body text-xs uppercase tracking-[0.4em] text-bone/70">A game by</span>
         <span className="relative inline-block">
           <span
-            className="font-display text-3xl uppercase tracking-wide text-bone sm:text-4xl"
+            className="font-display text-2xl uppercase tracking-wide text-bone sm:text-4xl"
             style={{ filter: 'url(#title-distressed-edge) drop-shadow(2px 2px 0 var(--ink))' }}
           >
             Abdullah Aamir
