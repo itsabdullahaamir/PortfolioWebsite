@@ -6,6 +6,7 @@ import { useSettings } from '../context/SettingsContext.jsx';
 import { useMusic } from '../context/MusicContext.jsx';
 import { playlist } from '../lib/musicPlaylist.js';
 import SettingsButton from './SettingsButton.jsx';
+import { hasHadUserGesture } from '../lib/sound.js';
 
 /**
  * The site-wide "radio" — mounted once at the top of App.jsx (outside the
@@ -23,15 +24,11 @@ import SettingsButton from './SettingsButton.jsx';
  * ../styles/CLAUDE.md's note on that — and see ../lib/CLAUDE.md for how
  * ../lib/musicPlaylist.js discovers its tracks.
  *
- * One gate now decides whether it's actually playing (beyond the Settings
- * toggle): `useMusic().started`, a one-way flip for the rest of the
- * session, set by TitleScreen.jsx the moment its beat sequence reaches
- * MENU. This replaces the old mount-triggers-playback design so the radio
- * still never starts during beats 0-2 (StartPrompt/PresentsCard/
- * TitleReveal) even though this component itself is mounted from page
- * load. Because playback no longer depends on the route at all, a
- * navigation doesn't touch the `<audio>` element and the track simply
- * continues across screens rather than pausing and resuming.
+ * In the game, playback waits for `useMusic().started`, which
+ * TitleScreen.jsx flips when the menu appears, so the intro stays quiet. The
+ * plain site has no intro: the radio starts on the visitor's first click or
+ * key press, and a small toggle in the bottom corner turns it off. Both
+ * halves share the `music` setting. Nothing is downloaded before a gesture.
  *
  * Renders the fixed top-right HUD row with the Settings gear button
  * (`SettingsButton.jsx`) immediately to the left of the "Now Playing"
@@ -85,12 +82,13 @@ const FADE_STEPS = 12;
 const COLLAPSE_MS = 4500;
 
 export default function BackgroundMusic() {
-  const { music, masterVolume, musicVolume } = useSettings();
+  const { music, masterVolume, musicVolume, toggle } = useSettings();
   const { started, trackIndex, next } = useMusic();
   const { pathname } = useLocation();
-  const inGame = useWorld() === 'game'; // the plain site stays silent
+  const inGame = useWorld() === 'game';
   const hidden = !inGame || pathname.startsWith('/play/');
-  const shouldPlay = inGame && music && started && playlist.length > 0;
+  const shouldPlay = music && (!inGame || started) && playlist.length > 0;
+  const [kick, setKick] = useState(0); // the plain toggle asking to try again
   const targetVolume = Math.min(1, Math.max(0, masterVolume * musicVolume));
   const prefersReducedMotion = useReducedMotion();
   const audioRef = useRef(null);
@@ -161,6 +159,21 @@ export default function BackgroundMusic() {
 
     let cancelled = false;
     let removeRetryListeners = null;
+    // Browsers refuse audio until the visitor clicks or presses a key.
+    // A scroll does not count, and the plain toggle handles its own click.
+    const waitForGesture = () => {
+      const retry = (event) => {
+        if (event.target.closest?.('[data-music-toggle]')) return;
+        removeRetryListeners();
+        attemptPlay();
+      };
+      window.addEventListener('click', retry);
+      window.addEventListener('keydown', retry);
+      removeRetryListeners = () => {
+        window.removeEventListener('click', retry);
+        window.removeEventListener('keydown', retry);
+      };
+    };
     const attemptPlay = () => {
       audio
         .play()
@@ -173,24 +186,11 @@ export default function BackgroundMusic() {
           setIsPlaying(true);
         })
         .catch(() => {
-          if (cancelled) return;
-          // Blocked by the browser's autoplay policy — shouldn't happen
-          // post-StartPrompt, but heuristics vary. Retry on the next
-          // real gesture rather than staying silent for the rest of the
-          // session.
-          const retry = () => {
-            removeRetryListeners?.();
-            attemptPlay();
-          };
-          window.addEventListener('pointerdown', retry, { once: true });
-          window.addEventListener('keydown', retry, { once: true });
-          removeRetryListeners = () => {
-            window.removeEventListener('pointerdown', retry);
-            window.removeEventListener('keydown', retry);
-          };
+          if (!cancelled) waitForGesture();
         });
     };
-    attemptPlay();
+    if (hasHadUserGesture() === false) waitForGesture();
+    else attemptPlay();
 
     return () => {
       cancelled = true;
@@ -201,7 +201,7 @@ export default function BackgroundMusic() {
       setIsPlaying(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldPlay, trackIndex]);
+  }, [shouldPlay, trackIndex, kick]);
 
   return (
     <>
@@ -213,6 +213,26 @@ export default function BackgroundMusic() {
           loop={!isPlaylist}
           onEnded={isPlaylist ? next : undefined}
         />
+      ) : null}
+      {track && !inGame ? (
+        <button
+          type="button"
+          data-music-toggle
+          aria-pressed={isPlaying}
+          aria-label="Lofi music"
+          title={isPlaying ? `Playing ${track.title}` : 'Play lofi music'}
+          onClick={() => {
+            if (isPlaying) toggle('music');
+            else if (!music) toggle('music');
+            else setKick((n) => n + 1);
+          }}
+          className={`fixed bottom-4 right-4 z-[90] flex h-9 items-center gap-2 border-2 border-ink px-3 font-body text-sm font-semibold transition-colors duration-200 sm:bottom-6 sm:right-8 print:hidden ${
+            isPlaying ? 'bg-ink text-bone' : 'bg-bone text-ink hover:bg-ink/10'
+          }`}
+        >
+          <span aria-hidden="true">♪</span>
+          {isPlaying ? 'Lofi on' : 'Lofi off'}
+        </button>
       ) : null}
       <div
         className={
